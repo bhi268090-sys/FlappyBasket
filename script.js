@@ -161,8 +161,9 @@
     ];
 
     const CHANGELOG = [
+        "v1.9.1: Leaderboard Sync + UI Fixes",
+        "v1.9.1: Dev Console cheatOn = Infinite Coins",
         "v1.9: Highscore Ghost Replay",
-        "v1.9: Arcade Run Cleanup",
         "v1.8: STORY MODE!",
         "v1.7: Physics Tuning",
         "v1.6: Fix Hitboxes",
@@ -186,7 +187,7 @@
             btnTutorial: { id: 'tutorial', x: UI_METRICS.btnX, y: 205 + (UI_METRICS.btnHeight + UI_METRICS.btnSpacing) * 2, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "TUTORIAL", bg: "#26A69A" },
             btnShop: { id: 'shop', x: UI_METRICS.btnX, y: 205 + (UI_METRICS.btnHeight + UI_METRICS.btnSpacing) * 3, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "SHOP", bg: "#FF9800" },
             btnDev: { id: 'dev', x: UI_METRICS.btnX, y: 205 + (UI_METRICS.btnHeight + UI_METRICS.btnSpacing) * 4, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "DEVLOG", bg: "#607D8B" },
-            btnGlobal: { id: 'global', x: UI_METRICS.btnX, y: 205 + (UI_METRICS.btnHeight + UI_METRICS.btnSpacing) * 5, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "LEADERBOARD", bg: "#00BCD4" }
+            btnGlobal: { id: 'global', x: UI_METRICS.btnX, y: 205 + (UI_METRICS.btnHeight + UI_METRICS.btnSpacing) * 5, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "RANKS", bg: "#00BCD4" }
         },
         over: {
             btnOk: { id: 'ok', x: UI_METRICS.btnX, y: 330, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "OK", bg: "#4CAF50" }
@@ -403,6 +404,20 @@
         return Number.isFinite(score) && score > 0 && !state.globalScores.submitting && Boolean(state.playerName);
     }
 
+    function saveToStorage(key, value) {
+        try {
+            localStorage.setItem(key, JSON.stringify(value));
+        } catch (e) {}
+    }
+
+    function updateBestScore(nextScore) {
+        if (!Number.isFinite(nextScore) || nextScore <= state.bestScore) return;
+        state.bestScore = nextScore;
+        state.runIsNewBest = nextScore > state.runPrevBest;
+        saveToStorage("fb_best", state.bestScore);
+        updatePlayerRank();
+    }
+
     function normalizeLeaderboardEntry(entry) {
         const score = Number(entry?.score);
         return {
@@ -461,6 +476,9 @@
     }
 
     function submitGlobalScore(score) {
+        if (!state.playerName) {
+            promptPlayerName();
+        }
         if (!canSubmitGlobalScore(score)) return;
         state.globalScores.submitting = true;
         state.globalScores.submitStatus = 'submitting';
@@ -530,6 +548,7 @@
         state.runFrame = 0;
         state.runPrevBest = state.bestScore;
         state.runIsNewBest = false;
+        state.globalScores.submitStatus = 'idle';
         setupGhostPlayback();
         resetRecording();
     }
@@ -580,7 +599,8 @@
     }
 
     function finishArcadeRun() {
-        if (state.runIsNewBest) {
+        updateBestScore(state.score);
+        if (state.score > state.runPrevBest) {
             saveGhostRun();
             submitGlobalScore(state.score);
         }
@@ -589,6 +609,7 @@
 
     function endArcadeGame() {
         state.lastScore = state.score;
+        updateBestScore(state.score);
         finishArcadeRun();
         state.current = 'OVER';
         state.animTimer = 0;
@@ -642,6 +663,18 @@
     }
     fetchGlobalScores();
 
+    function enableCheatCoins() {
+        state.totalCoins = 999999;
+        saveToStorage("fb_coins", state.totalCoins);
+    }
+
+    Object.defineProperty(window, 'cheatOn', {
+        get() {
+            enableCheatCoins();
+            return "CHEAT ENABLED: COINS MAXED";
+        }
+    });
+
     function createParticles(x, y, type) {
         const count = type === 'score' ? 30 : 15;
         for (let i = 0; i < count; i++) {
@@ -681,6 +714,16 @@
             return clamp(bird.velocity * 0.12, -Math.PI / 6, Math.PI / 2);
         }
         return 0;
+    }
+
+    function getButtonFontSize(text, maxWidth) {
+        let size = 14;
+        while (size > 8) {
+            ctx.font = `${size}px 'Press Start 2P'`;
+            if (ctx.measureText(text).width <= maxWidth) break;
+            size -= 1;
+        }
+        return size;
     }
 
     function drawPixelBtn(btn) {
@@ -739,8 +782,9 @@
         ctx.fillRect(bx + w - 4, by + 2, 2, h - 4);
 
         // Text
+        const fontSize = getButtonFontSize(text, w - 12);
         ctx.fillStyle = "#000"; // Text Shadow
-        ctx.font = "14px 'Press Start 2P'";
+        ctx.font = `${fontSize}px 'Press Start 2P'`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(text, bx + w / 2 + 2, by + h / 2 + 2);
@@ -1400,15 +1444,8 @@
                     state.score++; 
                     if (state.current === 'GAME') {
                         state.totalCoins++; 
-                        try {
-                            localStorage.setItem("fb_coins", JSON.stringify(state.totalCoins));
-                            if (state.score > state.bestScore) {
-                                state.bestScore = state.score; localStorage.setItem("fb_best", JSON.stringify(state.bestScore));
-                                if (state.score > state.runPrevBest) {
-                                    state.runIsNewBest = true;
-                                }
-                            }
-                        } catch(e) {}
+                        saveToStorage("fb_coins", state.totalCoins);
+                        updateBestScore(state.score);
                     }
                     
                     p.passed = true;
@@ -1534,7 +1571,7 @@
                 else if (inBtn(p, UI.menu.btnDev)) hover = UI.menu.btnDev.id;
                 else if (inBtn(p, UI.menu.btnGlobal)) hover = UI.menu.btnGlobal.id;
             } else if (state.current === 'OVER') {
-                 if (state.animTimer > 30 && inBtn(p, { ...UI.over.btnOk, y: 330 })) hover = UI.over.btnOk.id;
+                 if (state.animTimer > 30 && inBtn(p, UI.over.btnOk)) hover = UI.over.btnOk.id;
             } else if (state.current === 'SHOP') {
                 if (inBtn(p, UI.shop.btnBack)) hover = UI.shop.btnBack.id;
                 else if (state.shopButtons) { for(let btn of state.shopButtons) if (inBtn(p, btn)) hover = btn.id; }
@@ -1585,7 +1622,7 @@
                 if (inBtn(p, UI.menu.btnDev)) { state.activeBtn = UI.menu.btnDev.id; playSound('click'); return; }
                 if (inBtn(p, UI.menu.btnGlobal)) { state.activeBtn = UI.menu.btnGlobal.id; playSound('click'); return; }
             } else if (state.current === 'OVER') {
-                if (inBtn(p, { ...UI.over.btnOk, y: 330 })) { state.activeBtn = UI.over.btnOk.id; playSound('click'); return; }
+                if (inBtn(p, UI.over.btnOk)) { state.activeBtn = UI.over.btnOk.id; playSound('click'); return; }
             } else if (state.current === 'SHOP') {
                 if (inBtn(p, UI.shop.btnBack)) { state.activeBtn = UI.shop.btnBack.id; playSound('click'); return; }
                 if (state.shopButtons) {
@@ -1689,5 +1726,13 @@
     window.addEventListener('mouseup', handleInput);
     canvas.addEventListener('touchstart', handleInput, { passive: false });
     window.addEventListener('touchend', handleInput, { passive: false });
+    canvas.addEventListener('mouseleave', () => {
+        state.hoverBtn = null;
+        document.body.style.cursor = 'default';
+    });
+    window.addEventListener('touchcancel', () => {
+        state.hoverBtn = null;
+        document.body.style.cursor = 'default';
+    }, { passive: false });
 
     requestAnimationFrame(loop);
