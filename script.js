@@ -192,6 +192,8 @@
     ];
 
     const CHANGELOG = [
+        "v1.9: Highscore Ghost Replay",
+        "v1.9: Arcade Run Cleanup",
         "v1.8: STORY MODE!",
         "v1.7: Physics Tuning",
         "v1.6: Fix Hitboxes",
@@ -257,6 +259,9 @@
         score: 0,
         bestScore: 0,
         totalCoins: 0,
+        runFrame: 0,
+        runPrevBest: 0,
+        runIsNewBest: false,
         
         // Story State
         storyProgress: 0, // Max unlocked level index
@@ -276,7 +281,22 @@
         activeBtn: null,
         hoverBtn: null,
         tutorialStep: 0,
-        tutorialTimer: 0
+        tutorialTimer: 0,
+        ghost: {
+            available: false,
+            playback: false,
+            skinId: 0,
+            positions: [],
+            pipeSpawns: [],
+            speedFrames: [],
+            pipeIndex: 0
+        },
+        recording: {
+            active: false,
+            positions: [],
+            pipeSpawns: [],
+            speedFrames: []
+        }
     };
 
     let audioCtx = null;
@@ -352,6 +372,88 @@
         state.tutorialTimer = 0;
     }
 
+    function resetRecording() {
+        state.recording = {
+            active: false,
+            positions: [],
+            pipeSpawns: [],
+            speedFrames: []
+        };
+    }
+
+    function setupGhostPlayback() {
+        const ghost = state.ghost;
+        ghost.playback = ghost.available && ghost.positions.length > 0 && ghost.pipeSpawns.length > 0;
+        ghost.pipeIndex = 0;
+    }
+
+    function startArcadeGame() {
+        state.bird.y = 150;
+        state.bird.velocity = 0;
+        state.pipes.items = [];
+        state.score = 0;
+        state.current = 'GET_READY';
+        state.particles = [];
+        state.floatingTexts = [];
+        state.gameSpeed = 2;
+        state.pipes.dx = 2;
+        state.pipes.timer = 0;
+        state.pipes.gap = 120;
+        state.runFrame = 0;
+        state.runPrevBest = state.bestScore;
+        state.runIsNewBest = false;
+        setupGhostPlayback();
+        resetRecording();
+    }
+
+    function startArcadeRun() {
+        state.current = 'GAME';
+        state.bird.velocity = -state.bird.jump;
+        state.recording.active = true;
+        playSound('jump');
+    }
+
+    function startStoryGame() {
+        state.bird.y = 150;
+        state.bird.velocity = 0;
+        state.pipes.items = [];
+        state.score = 0;
+        state.current = 'STORY_GAME';
+        state.particles = [];
+        state.floatingTexts = [];
+        state.pipes.timer = 0;
+    }
+
+    function saveGhostRun() {
+        const ghostData = {
+            positions: state.recording.positions,
+            pipeSpawns: state.recording.pipeSpawns,
+            speedFrames: state.recording.speedFrames,
+            skinId: state.currentSkin
+        };
+        try {
+            localStorage.setItem("fb_ghost", JSON.stringify(ghostData));
+        } catch (e) {}
+        state.ghost.available = ghostData.positions.length > 0;
+        state.ghost.positions = ghostData.positions;
+        state.ghost.pipeSpawns = ghostData.pipeSpawns;
+        state.ghost.speedFrames = ghostData.speedFrames;
+        state.ghost.skinId = ghostData.skinId;
+    }
+
+    function finishArcadeRun() {
+        if (state.runIsNewBest) {
+            saveGhostRun();
+        }
+        state.recording.active = false;
+    }
+
+    function endArcadeGame() {
+        finishArcadeRun();
+        state.current = 'OVER';
+        state.animTimer = 0;
+    }
+
     const canvas = document.getElementById('gameCanvas');
     const ctx = canvas.getContext('2d');
     canvas.width = GW;
@@ -364,12 +466,23 @@
         const storedSkin = localStorage.getItem("fb_skin");
         const storedUnlocked = localStorage.getItem("fb_unlocked");
         const storedStory = localStorage.getItem("fb_story_prog");
+        const storedGhost = localStorage.getItem("fb_ghost");
 
         if (storedBest) state.bestScore = JSON.parse(storedBest);
         if (storedCoins) state.totalCoins = JSON.parse(storedCoins);
         if (storedSkin) state.currentSkin = JSON.parse(storedSkin);
         if (storedUnlocked) state.unlockedSkins = JSON.parse(storedUnlocked);
         if (storedStory) state.storyProgress = JSON.parse(storedStory);
+        if (storedGhost) {
+            const ghostData = JSON.parse(storedGhost);
+            if (ghostData && Array.isArray(ghostData.positions) && Array.isArray(ghostData.pipeSpawns)) {
+                state.ghost.available = ghostData.positions.length > 0;
+                state.ghost.positions = ghostData.positions;
+                state.ghost.pipeSpawns = ghostData.pipeSpawns;
+                state.ghost.speedFrames = Array.isArray(ghostData.speedFrames) ? ghostData.speedFrames : [];
+                state.ghost.skinId = Number.isInteger(ghostData.skinId) ? ghostData.skinId : 0;
+            }
+        }
     } catch (e) { console.warn("Storage not available"); }
 
     function createParticles(x, y, type) {
@@ -522,7 +635,7 @@
         ctx.fillStyle = "rgba(255,255,255,0.1)"; ctx.fillRect(0, GH - fg.h + 10, GW, 2);
     }
 
-    function drawBird(px, py, overrideSkinId = null) {
+    function drawBird(px, py, overrideSkinId = null, opacity = 1) {
         const { bird, current, currentSkin } = state;
         let dx = px !== undefined ? px : bird.x;
         let dy = py !== undefined ? py : bird.y;
@@ -531,6 +644,7 @@
         const palette = skinData.palette;
         const sprite = skinData.sprite;
         ctx.save();
+        ctx.globalAlpha = opacity;
         ctx.translate(dx, dy);
         let rot = 0;
         if (overrideSkinId === null) {
@@ -549,6 +663,14 @@
             }
         }
         ctx.restore();
+    }
+
+    function drawGhostBird() {
+        const ghost = state.ghost;
+        if (!ghost.playback) return;
+        const ghostY = ghost.positions[state.runFrame];
+        if (typeof ghostY !== 'number') return;
+        drawBird(state.bird.x, ghostY, ghost.skinId, 0.35);
     }
 
     function drawPipes() {
@@ -802,8 +924,13 @@
         
         // Speed logic
         if (state.current === 'GAME') {
-            const speedInc = (state.score / 50) * 0.5; 
-            state.gameSpeed = Math.min(3.5, 2 + speedInc); 
+            const ghostSpeed = state.ghost.playback ? state.ghost.speedFrames[state.runFrame] : null;
+            if (typeof ghostSpeed === 'number') {
+                state.gameSpeed = ghostSpeed;
+            } else {
+                const speedInc = (state.score / 50) * 0.5; 
+                state.gameSpeed = Math.min(3.5, 2 + speedInc); 
+            }
             state.pipes.dx = state.gameSpeed;
             state.pipes.gap = 120;
         } else if (state.current === 'STORY_GAME') {
@@ -844,6 +971,8 @@
                 playSound('die'); state.shake = 10; createParticles(bird.x, bird.y + bird.radius, 'dust');
                 if (state.current === 'TUTORIAL') {
                     resetTutorial();
+                } else if (state.current === 'GAME') {
+                    endArcadeGame();
                 } else {
                     state.current = 'OVER'; state.animTimer = 0; 
                 }
@@ -853,10 +982,34 @@
 
         if (isPlaying) {
             const { pipes, bird, fg } = state;
-            pipes.timer += state.gameSpeed; 
-            if (pipes.timer >= 200) {
-                pipes.timer = 0; 
-                pipes.items.push({ x: GW, y: Math.floor(Math.random() * (GH - fg.h - 220)) + 50, passed: false });
+            if (state.current === 'GAME') {
+                if (state.ghost.playback && state.ghost.pipeSpawns.length > 0) {
+                    while (state.ghost.pipeIndex < state.ghost.pipeSpawns.length &&
+                        state.ghost.pipeSpawns[state.ghost.pipeIndex].frame <= state.runFrame) {
+                        const ghostSpawn = state.ghost.pipeSpawns[state.ghost.pipeIndex];
+                        pipes.items.push({ x: GW, y: ghostSpawn.y, passed: false });
+                        if (state.recording.active) {
+                            state.recording.pipeSpawns.push({ frame: state.runFrame, y: ghostSpawn.y });
+                        }
+                        state.ghost.pipeIndex++;
+                    }
+                } else {
+                    pipes.timer += state.gameSpeed; 
+                    if (pipes.timer >= 200) {
+                        pipes.timer = 0; 
+                        const spawnY = Math.floor(Math.random() * (GH - fg.h - 220)) + 50;
+                        pipes.items.push({ x: GW, y: spawnY, passed: false });
+                        if (state.recording.active) {
+                            state.recording.pipeSpawns.push({ frame: state.runFrame, y: spawnY });
+                        }
+                    }
+                }
+            } else {
+                pipes.timer += state.gameSpeed; 
+                if (pipes.timer >= 200) {
+                    pipes.timer = 0; 
+                    pipes.items.push({ x: GW, y: Math.floor(Math.random() * (GH - fg.h - 220)) + 50, passed: false });
+                }
             }
             for (let i = 0; i < pipes.items.length; i++) {
                 let p = pipes.items[i];
@@ -868,7 +1021,11 @@
                         if (state.current === 'TUTORIAL') {
                             resetTutorial();
                         } else {
-                            state.current = 'OVER'; state.animTimer = 0;
+                            if (state.current === 'GAME') {
+                                endArcadeGame();
+                            } else {
+                                state.current = 'OVER'; state.animTimer = 0;
+                            }
                         }
                     }
                 }
@@ -880,6 +1037,9 @@
                             localStorage.setItem("fb_coins", JSON.stringify(state.totalCoins));
                             if (state.score > state.bestScore) {
                                 state.bestScore = state.score; localStorage.setItem("fb_best", JSON.stringify(state.bestScore));
+                                if (state.score > state.runPrevBest) {
+                                    state.runIsNewBest = true;
+                                }
                             }
                         } catch(e) {}
                     }
@@ -911,6 +1071,14 @@
             if (state.bird.y < GH - state.fg.h - state.bird.radius) {
                 state.bird.velocity += state.bird.gravity; state.bird.y += state.bird.velocity;
             }
+        }
+
+        if (state.current === 'GAME') {
+            if (state.recording.active) {
+                state.recording.positions.push(state.bird.y);
+                state.recording.speedFrames.push(state.gameSpeed);
+            }
+            state.runFrame++;
         }
 
         if (state.current === 'TUTORIAL') {
@@ -951,6 +1119,7 @@
             } else if (current === 'STORY_WIN') {
                 drawStoryWin();
             } else if (current === 'GAME' || current === 'OVER' || current === 'STORY_GAME') {
+                if (current === 'GAME') drawGhostBird();
                 drawBird(); drawScore();
             }
         }
@@ -1020,7 +1189,7 @@
             if (e.code !== 'Space' && e.code !== 'ArrowUp') return;
             e.preventDefault();
             if (state.current === 'GAME' || state.current === 'GET_READY' || state.current === 'STORY_GAME' || state.current === 'TUTORIAL') {
-                if (state.current === 'GET_READY') { state.current = 'GAME'; state.bird.velocity = -state.bird.jump; playSound('jump'); }
+                if (state.current === 'GET_READY') { startArcadeRun(); }
                 else if ((state.current === 'GAME' || state.current === 'STORY_GAME' || state.current === 'TUTORIAL') && state.bird.y > 0) {
                     state.bird.velocity = -state.bird.jump; playSound('jump');
                     if (state.current === 'TUTORIAL') state.tutorialStep = Math.max(state.tutorialStep, 1);
@@ -1081,7 +1250,7 @@
                 if (inBtn(p, UI.storyWin.btnNext)) { state.activeBtn = UI.storyWin.btnNext.id; playSound('click'); return; }
             }
 
-            if (state.current === 'GET_READY') { state.current = 'GAME'; state.bird.velocity = -state.bird.jump; playSound('jump'); }
+            if (state.current === 'GET_READY') { startArcadeRun(); }
             else if ((state.current === 'GAME' || state.current === 'STORY_GAME' || state.current === 'TUTORIAL') && state.bird.y > 0) {
                 state.bird.velocity = -state.bird.jump; playSound('jump');
                 if (state.current === 'TUTORIAL') state.tutorialStep = Math.max(state.tutorialStep, 1);
@@ -1092,10 +1261,7 @@
             if (state.activeBtn) {
                 // RESET AND START ARCADE
                 if (state.activeBtn === 'play' && state.current === 'MENU') {
-                    state.bird.y = 150; state.bird.velocity = 0; state.pipes.items = []; state.score = 0;
-                    state.current = 'GET_READY'; state.particles = []; state.floatingTexts = [];
-                    state.gameSpeed = 2; state.pipes.dx = 2; state.pipes.timer = 0; 
-                    state.pipes.gap = 120;
+                    startArcadeGame();
                 } 
                 else if (state.activeBtn === 'story_mode' && state.current === 'MENU') { state.current = 'STORY_MAP'; }
                 else if (state.activeBtn === 'tutorial' && state.current === 'MENU') {
@@ -1111,9 +1277,7 @@
                 }
                 // STORY SPECIFIC
                 else if (state.activeBtn === 'story_go' && state.current === 'STORY_INTRO') {
-                    state.bird.y = 150; state.bird.velocity = 0; state.pipes.items = []; state.score = 0;
-                    state.current = 'STORY_GAME'; state.particles = []; state.floatingTexts = [];
-                    state.pipes.timer = 0;
+                    startStoryGame();
                 }
                 else if (state.activeBtn === 'story_next' && state.current === 'STORY_WIN') {
                     state.current = 'STORY_MAP';
