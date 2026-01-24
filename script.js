@@ -2,6 +2,17 @@
     const GW = 320; 
     const GH = 480;
 
+    // --- Image Cache ---
+    const imageCache = {};
+    function loadImage(src) {
+        if (!imageCache[src]) {
+            const img = new Image();
+            img.src = src;
+            imageCache[src] = img;
+        }
+        return imageCache[src];
+    }
+
     // --- SPRITES (16x16) ---
     const SPRITE_BALL = [
         [0, 0, 0, 0, 0, 4, 4, 4, 4, 4, 4, 0, 0, 0, 0, 0],
@@ -86,22 +97,21 @@
             name: "THE HOOP MASTER", 
             bgStart: "#263238", bgEnd: "#0D47A1",
             perfectTarget: 10,
-            surviveSeconds: 35,
+            surviveSeconds: 30,
             gapBase: 120,
-            gapPulseAmp: 35,
+            gapPulseAmp: 22,
             gapPulseSpeed: 0.05,
-            hoopDriftAmp: [12, 26],
-            hoopDriftSpeed: [0.02, 0.05],
-            fakeChance: 0.25,
+            hoopDriftAmp: [10, 18],
+            hoopDriftSpeed: [0.02, 0.035],
+            fakeChance: 0,
             gravityRange: [0.19, 0.26],
             gravityShiftMinScore: 5,
             gravityShiftMaxScore: 10,
             intro: [
                 "The arena itself awakens.",
                 "Hoops drift. Gaps breathe.",
-                "Some openings are fake.",
                 "",
-                "GOAL: Survive 35s",
+                "GOAL: Survive 30s",
                 "or land 10 PERFECTS"
             ]
         }
@@ -109,37 +119,42 @@
 
     const SKINS = [
         { 
-            id: 0, name: "CLASSIC", price: 0, 
+            id: 0, name: "BASKETBALL", price: 0, 
+            image: 'flappybasket.png',
+            type: 'image'
+        },
+        { 
+            id: 1, name: "CLASSIC", price: 0, 
             sprite: SPRITE_BALL,
             palette: { 1: '#A0400B', 2: '#E55B13', 3: '#FF7F27', 4: '#1a1a1a', 5: '#FFF' } 
         },
         { 
-            id: 1, name: "ICE", price: 50, 
+            id: 2, name: "ICE", price: 50, 
             sprite: SPRITE_BALL,
             palette: { 1: '#0277BD', 2: '#039BE5', 3: '#29B6F6', 4: '#01579B', 5: '#E1F5FE' } 
         },
         { 
-            id: 2, name: "TOXIC", price: 100, 
+            id: 3, name: "TOXIC", price: 100, 
             sprite: SPRITE_BALL,
             palette: { 1: '#2E7D32', 2: '#43A047', 3: '#66BB6A', 4: '#1B5E20', 5: '#E8F5E9' } 
         },
         { 
-            id: 3, name: "BURGER", price: 350, 
+            id: 4, name: "BURGER", price: 350, 
             sprite: SPRITE_BURGER,
             palette: { 1: '#5D4037', 2: '#FBC02D', 3: '#FFF', 4: '#3E2723', 5: '#43A047' } 
         },
         { 
-            id: 4, name: "EYEBALL", price: 500, 
+            id: 5, name: "EYEBALL", price: 500, 
             sprite: SPRITE_EYE,
             palette: { 1: '#B71C1C', 2: '#EEEEEE', 3: '#1E88E5', 4: '#000', 5: '#000' } 
         },
         { 
-            id: 5, name: "MOON", price: 750, 
+            id: 6, name: "MOON", price: 750, 
             sprite: SPRITE_MOON,
             palette: { 1: '#BDBDBD', 2: '#E0E0E0', 3: '#FFF', 4: '#424242', 5: '#FFF' } 
         },
         { 
-            id: 6, name: "GOLDEN", price: 1000, 
+            id: 7, name: "GOLDEN", price: 1000, 
             sprite: SPRITE_BALL,
             palette: { 1: '#F57F17', 2: '#FBC02D', 3: '#FFEB3B', 4: '#E65100', 5: '#FFFDE7' } 
         }
@@ -177,7 +192,7 @@
             btnOk: { id: 'ok', x: UI_METRICS.btnX, y: 330, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "OK", bg: "#4CAF50" }
         },
         storyMap: {
-            btnBack: { id: 'back', x: 20, y: 20, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "<", bg: "#D32F2F" }
+            btnBack: { id: 'back', x: 20, y: 20, w: 50, h: UI_METRICS.btnHeight, text: "<", bg: "#D32F2F" }
         },
         storyIntro: {
             btnGo: { id: 'story_go', x: UI_METRICS.btnX, y: 380, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "GO!", bg: "#4CAF50" }
@@ -186,16 +201,16 @@
             btnNext: { id: 'story_next', x: UI_METRICS.btnX, y: 300, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "CONTINUE", bg: "#4CAF50" }
         },
         shop: {
-            btnBack: { id: 'back', x: 20, y: 20, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "<", bg: "#D32F2F" }
+            btnBack: { id: 'back', x: 20, y: 20, w: 50, h: UI_METRICS.btnHeight, text: "<", bg: "#D32F2F" }
         },
         dev: {
-            btnBack: { id: 'back', x: 20, y: 20, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "<", bg: "#D32F2F" }
+            btnBack: { id: 'back', x: 20, y: 20, w: 50, h: UI_METRICS.btnHeight, text: "<", bg: "#D32F2F" }
         },
         global: {
-            btnBack: { id: 'back', x: 20, y: 20, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "<", bg: "#D32F2F" }
+            btnBack: { id: 'back', x: 20, y: 20, w: 50, h: UI_METRICS.btnHeight, text: "<", bg: "#D32F2F" }
         },
         tutorial: {
-            btnBack: { id: 'back', x: 20, y: 20, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "<", bg: "#D32F2F" }
+            btnBack: { id: 'back', x: 20, y: 20, w: 50, h: UI_METRICS.btnHeight, text: "<", bg: "#D32F2F" }
         }
     };
 
@@ -595,7 +610,7 @@
     }
 
     function drawPixelBtn(btn) {
-        const { id, x, y, w, h, text, bg } = btn;
+        const { id, x, y, w, h, text, bg, image, type } = btn;
         const isActive = state.activeBtn === id;
         const isHover = state.hoverBtn === id && !isActive;
         
@@ -604,6 +619,22 @@
              offsetY = Math.sin(state.frames * 0.1) * 2;
         }
 
+        // Image-based button (with fallback)
+        if (type === 'image' && image) {
+            const img = loadImage(image);
+            if (img.complete && img.naturalWidth > 0) {
+                ctx.save();
+                if (isActive || isHover) {
+                    ctx.globalAlpha = isActive ? 0.85 : 0.95;
+                }
+                ctx.drawImage(img, x, y + offsetY, w, h);
+                ctx.restore();
+                return;
+            }
+            // Fallback if image fails to load
+        }
+
+        // Pixel-based button (original)
         // Deep Shadow
         ctx.fillStyle = "#000";
         ctx.fillRect(x + 4, y + offsetY + 4, w, h);
@@ -717,27 +748,45 @@
         let dy = py !== undefined ? py : bird.y;
         const skinId = overrideSkinId !== null ? overrideSkinId : currentSkin;
         const skinData = SKINS[skinId];
-        const palette = skinData.palette;
-        const sprite = skinData.sprite;
+        
         ctx.save();
         ctx.globalAlpha = opacity;
         ctx.translate(dx, dy);
-        let rot = 0;
-        if (overrideSkinId === null) {
-            rot = getBirdRotation();
-        }
-        ctx.rotate(rot);
-        const pSize = 1.5; 
-        const off = -(16 * pSize) / 2;
-        for (let r = 0; r < 16; r++) {
-            for (let c = 0; c < 16; c++) {
-                let code = sprite[r][c];
-                if (code !== 0) {
-                    ctx.fillStyle = palette[code];
-                    ctx.fillRect(off + c * pSize, off + r * pSize, pSize, pSize);
+        
+        // Image-based skin
+        if (skinData.type === 'image') {
+            let rot = 0;
+            if (overrideSkinId === null) {
+                rot = getBirdRotation();
+            }
+            ctx.rotate(rot);
+            
+            const img = loadImage(skinData.image);
+            if (img.complete && img.naturalWidth > 0) {
+                ctx.drawImage(img, -34, -34, 68, 68);
+            }
+        } else {
+            // Sprite-based skin
+            const palette = skinData.palette;
+            const sprite = skinData.sprite;
+            let rot = 0;
+            if (overrideSkinId === null) {
+                rot = getBirdRotation();
+            }
+            ctx.rotate(rot);
+            const pSize = 1.5; 
+            const off = -(16 * pSize) / 2;
+            for (let r = 0; r < 16; r++) {
+                for (let c = 0; c < 16; c++) {
+                    let code = sprite[r][c];
+                    if (code !== 0) {
+                        ctx.fillStyle = palette[code];
+                        ctx.fillRect(off + c * pSize, off + r * pSize, pSize, pSize);
+                    }
                 }
             }
         }
+        
         ctx.restore();
     }
 
@@ -840,8 +889,8 @@
 
     function drawShop() {
         ctx.fillStyle = "#263238"; ctx.fillRect(0,0,GW,GH);
-        ctx.fillStyle = "#ECEFF1"; ctx.textAlign = "center"; ctx.font = "20px 'Press Start 2P'"; ctx.fillText("SHOP", GW/2, 50);
-        ctx.font = "10px 'Press Start 2P'"; ctx.fillStyle = "#FBC02D"; ctx.fillText(`COINS: ${state.totalCoins}`, GW/2, 75);
+        ctx.fillStyle = "#ECEFF1"; ctx.textAlign = "center"; ctx.font = "20px 'Press Start 2P'"; ctx.fillText("SHOP", GW/2, 65);
+        ctx.font = "10px 'Press Start 2P'"; ctx.fillStyle = "#FBC02D"; ctx.fillText(`COINS: ${state.totalCoins}`, GW/2, 85);
         drawPixelBtn(UI.shop.btnBack);
         const startX = 40, startY = 100, gap = 20, size = 110;
         SKINS.forEach((skin, i) => {
@@ -864,10 +913,10 @@
 
     function drawStoryMap() {
         ctx.fillStyle = "#212121"; ctx.fillRect(0,0,GW,GH);
-        ctx.fillStyle = "#ECEFF1"; ctx.textAlign = "center"; ctx.font = "20px 'Press Start 2P'"; ctx.fillText("CAMPAIGN", GW/2, 50);
+        ctx.fillStyle = "#ECEFF1"; ctx.textAlign = "center"; ctx.font = "20px 'Press Start 2P'"; ctx.fillText("CAMPAIGN", GW/2, 65);
         drawPixelBtn(UI.storyMap.btnBack);
         
-        const startY = 100;
+        const startY = 120;
         const h = 50;
         const gap = 15;
         
@@ -1086,7 +1135,9 @@
         const driftAmp = randRange(level.hoopDriftAmp[0], level.hoopDriftAmp[1]);
         const driftSpeed = randRange(level.hoopDriftSpeed[0], level.hoopDriftSpeed[1]);
         const driftPhase = Math.random() * Math.PI * 2;
-        const fake = Math.random() < level.fakeChance;
+        const prev = state.pipes.items[state.pipes.items.length - 1];
+        const prevFake = prev && prev.fake;
+        const fake = !prevFake && (Math.random() < level.fakeChance);
         state.pipes.items.push({
             x: GW,
             y: baseY,
@@ -1101,7 +1152,8 @@
     function checkStoryWin() {
         const level = STORY_LEVELS[state.activeStoryLevel];
         const boss = state.storyBoss;
-        if (boss.perfects >= level.perfectTarget || boss.survivalFrames >= level.surviveSeconds * 60) {
+        const surviveWin = boss.survivalFrames >= level.surviveSeconds * 60; // No hidden assist
+        if (boss.perfects >= level.perfectTarget || surviveWin) {
             state.current = 'STORY_WIN';
             playSound('win');
             if (state.activeStoryLevel === state.storyProgress && state.storyProgress < STORY_LEVELS.length - 1) {
@@ -1135,7 +1187,7 @@
             state.pipes.dx = state.gameSpeed;
             boss.gapPulsePhase += level.gapPulseSpeed;
             const pulsedGap = level.gapBase + Math.sin(boss.gapPulsePhase) * level.gapPulseAmp;
-            state.pipes.gap = clamp(pulsedGap, 70, 170);
+            state.pipes.gap = clamp(pulsedGap, 95, 180);
             if (state.score >= boss.nextGravityScore) {
                 state.bird.gravity = randRange(level.gravityRange[0], level.gravityRange[1]);
                 boss.nextGravityScore += randInt(level.gravityShiftMinScore, level.gravityShiftMaxScore);
@@ -1164,7 +1216,7 @@
         const isPlaying = state.current === 'GAME' || state.current === 'STORY_GAME' || state.current === 'TUTORIAL';
 
         if (state.current === 'GET_READY' || state.current === 'STORY_INTRO') {
-            state.bird.y = 160 + Math.sin(state.frames * 0.1) * 8; state.bird.velocity = 0;
+            state.bird.y = 150 + Math.sin(state.frames * 0.08) * 20; state.bird.velocity = 0;
         } else if (isPlaying) {
             const { bird, fg } = state;
             bird.velocity += bird.gravity; bird.y += bird.velocity;
@@ -1208,11 +1260,17 @@
                     p.y = clamp(p.baseY + driftY, 40, GH - fg.h - 180);
                 }
                 p.x -= pipes.dx;
-                let bx = bird.x - 8, by = bird.y - 8, bw = 16, bh = 16;
+                const hit = 9; // feel-good hitbox half-size (tweak 9..11)
+                let bx = bird.x - hit;
+                let by = bird.y - hit;
+                let bw = hit * 2;
+                let bh = hit * 2;
                 if (bx + bw > p.x && bx < p.x + pipes.w) {
                     const isFakeGap = state.current === 'STORY_GAME' && p.fake;
                     const hitGap = by < p.y || by + bh > p.y + pipes.gap;
-                    if (isFakeGap || hitGap) {
+                    const inGap = (by >= p.y && (by + bh) <= (p.y + pipes.gap));
+                    const fakeKills = isFakeGap && inGap; // only kills if you try the "gap"
+                    if (fakeKills || hitGap) {
                         playSound('die'); state.shake = 10;
                         if (state.current === 'TUTORIAL') {
                             resetTutorial();
@@ -1250,7 +1308,7 @@
                         if (!p.fake) {
                             const level = STORY_LEVELS[state.activeStoryLevel];
                             const gapCenter = p.y + pipes.gap / 2;
-                            if (Math.abs(state.bird.y - gapCenter) <= 8) {
+                            if (Math.abs(state.bird.y - gapCenter) <= 14) {
                                 state.storyBoss.perfects++;
                                 state.floatingTexts.push({ x: bird.x, y: bird.y - 40, text: "PERFECT", life: 60 });
                                 createParticles(bird.x, bird.y, 'score');
