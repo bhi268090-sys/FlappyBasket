@@ -203,10 +203,11 @@
 
     const UI = {
         menu: {
-            btnPlay: { id: 'play', x: 85, y: 220, w: 150, h: 40, text: "ARCADE", bg: "#4CAF50" },
-            btnStory: { id: 'story_mode', x: 85, y: 270, w: 150, h: 40, text: "STORY", bg: "#7E57C2" },
-            btnShop: { id: 'shop', x: 85, y: 320, w: 150, h: 30, text: "SHOP", bg: "#FF9800" },
-            btnDev: { id: 'dev', x: 85, y: 360, w: 150, h: 25, text: "DEVLOG", bg: "#607D8B" }
+            btnPlay: { id: 'play', x: 85, y: 205, w: 150, h: 40, text: "ARCADE", bg: "#4CAF50" },
+            btnStory: { id: 'story_mode', x: 85, y: 255, w: 150, h: 40, text: "STORY", bg: "#7E57C2" },
+            btnTutorial: { id: 'tutorial', x: 85, y: 305, w: 150, h: 40, text: "TUTORIAL", bg: "#26A69A" },
+            btnShop: { id: 'shop', x: 85, y: 355, w: 150, h: 30, text: "SHOP", bg: "#FF9800" },
+            btnDev: { id: 'dev', x: 85, y: 395, w: 150, h: 25, text: "DEVLOG", bg: "#607D8B" }
         },
         over: {
             btnOk: { id: 'ok', x: 110, y: 330, w: 100, h: 40, text: "OK", bg: "#4CAF50" }
@@ -225,11 +226,14 @@
         },
         dev: {
             btnBack: { id: 'back', x: 20, y: 20, w: 80, h: 40, text: "<", bg: "#D32F2F" }
+        },
+        tutorial: {
+            btnBack: { id: 'back', x: 20, y: 20, w: 80, h: 40, text: "<", bg: "#D32F2F" }
         }
     };
 
     const state = {
-        current: 'MENU', // MENU, SHOP, DEVLOG, STORY_MAP, STORY_INTRO, GAME, STORY_GAME, OVER, STORY_WIN
+        current: 'MENU', // MENU, SHOP, DEVLOG, STORY_MAP, STORY_INTRO, GAME, STORY_GAME, TUTORIAL, OVER, STORY_WIN
         frames: 0,
         score: 0,
         bestScore: 0,
@@ -251,7 +255,9 @@
         flash: 0,
         animTimer: 0, 
         activeBtn: null,
-        hoverBtn: null
+        hoverBtn: null,
+        tutorialStep: 0,
+        tutorialTimer: 0
     };
 
     let audioCtx = null;
@@ -313,6 +319,18 @@
             gain.gain.linearRampToValueAtTime(0, now + 0.2);
             osc.start(now); osc.stop(now + 0.2);
         }
+    }
+
+    function resetTutorial() {
+        state.bird.y = 150;
+        state.bird.velocity = 0;
+        state.pipes.items = [];
+        state.score = 0;
+        state.pipes.timer = 0;
+        state.particles = [];
+        state.floatingTexts = [];
+        state.tutorialStep = 0;
+        state.tutorialTimer = 0;
     }
 
     const canvas = document.getElementById('gameCanvas');
@@ -539,7 +557,7 @@
         const { current, score, bestScore, totalCoins, animTimer, activeStoryLevel } = state;
         ctx.fillStyle = "#FFF"; ctx.strokeStyle = "#000"; ctx.lineWidth = 4; ctx.textAlign = "center";
         
-        if (current === 'GAME') {
+        if (current === 'GAME' || current === 'TUTORIAL') {
             ctx.font = "30px 'Press Start 2P'"; ctx.strokeText(score.toString(), GW / 2, 80); ctx.fillText(score.toString(), GW / 2, 80);
         } else if (current === 'STORY_GAME') {
             const level = STORY_LEVELS[activeStoryLevel];
@@ -575,6 +593,7 @@
         ctx.fillStyle = "#FBC02D"; ctx.font = "10px 'Press Start 2P'"; ctx.fillText(`TOTAL COINS: ${totalCoins}`, GW / 2, 135);
         drawPixelBtn(UI.menu.btnPlay); 
         drawPixelBtn(UI.menu.btnStory); 
+        drawPixelBtn(UI.menu.btnTutorial);
         drawPixelBtn(UI.menu.btnShop); 
         drawPixelBtn(UI.menu.btnDev);
         drawBird(GW / 2, 175);
@@ -709,6 +728,36 @@
         drawPixelBtn(UI.storyWin.btnNext);
     }
 
+    function drawTutorial() {
+        drawBackground();
+        drawPipes();
+        drawForeground();
+        drawParticles();
+        drawBird();
+        drawScore();
+        drawPixelBtn(UI.tutorial.btnBack);
+
+        ctx.fillStyle = "rgba(0,0,0,0.6)";
+        ctx.fillRect(10, 70, 300, 90);
+        ctx.strokeStyle = "#FFF";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(10, 70, 300, 90);
+
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#FFF";
+        ctx.font = "10px 'Press Start 2P'";
+        if (state.tutorialStep === 0) {
+            ctx.fillText("CLICK / TAP TO FLAP", GW / 2, 105);
+            ctx.fillText("KEEP THE BALL AIRBORNE", GW / 2, 130);
+        } else if (state.tutorialStep === 1) {
+            ctx.fillText("PASS THROUGH THE HOOPS", GW / 2, 105);
+            ctx.fillText("EARN POINTS", GW / 2, 130);
+        } else {
+            ctx.fillText("AVOID HITTING PIPES", GW / 2, 105);
+            ctx.fillText("AND THE GROUND", GW / 2, 130);
+        }
+    }
+
     function drawDevlog() {
         ctx.fillStyle = "#263238"; ctx.fillRect(0,0,GW,GH);
         ctx.fillStyle = "#ECEFF1"; ctx.textAlign = "center"; ctx.font = "20px 'Press Start 2P'"; ctx.fillText("DEVLOG", GW/2, 50);
@@ -722,19 +771,26 @@
         if (state.shake > 0) state.shake--;
         if (state.flash > 0) state.flash -= 0.1;
         if (state.current === 'OVER' || state.current === 'STORY_WIN') state.animTimer++;
-        if (['GAME', 'GET_READY', 'STORY_GAME'].includes(state.current)) state.fg.x += 2; 
+        if (['GAME', 'GET_READY', 'STORY_GAME', 'TUTORIAL'].includes(state.current)) state.fg.x += 2; 
         
         // Speed logic
         if (state.current === 'GAME') {
             const speedInc = (state.score / 50) * 0.5; 
             state.gameSpeed = Math.min(3.5, 2 + speedInc); 
             state.pipes.dx = state.gameSpeed;
+            state.pipes.gap = 120;
         } else if (state.current === 'STORY_GAME') {
             // Static speed based on level ID? Or slight ramp
             state.gameSpeed = 2 + (state.activeStoryLevel * 0.3);
             state.pipes.dx = state.gameSpeed;
+            state.pipes.gap = 120;
+        } else if (state.current === 'TUTORIAL') {
+            state.gameSpeed = 1.4;
+            state.pipes.dx = state.gameSpeed;
+            state.pipes.gap = 160;
         } else {
             state.gameSpeed = 2; state.pipes.dx = 2;
+            state.pipes.gap = 120;
         }
 
         // Particles
@@ -749,7 +805,7 @@
             if (ft.life <= 0) { state.floatingTexts.splice(i, 1); i--; }
         }
 
-        const isPlaying = state.current === 'GAME' || state.current === 'STORY_GAME';
+        const isPlaying = state.current === 'GAME' || state.current === 'STORY_GAME' || state.current === 'TUTORIAL';
 
         if (state.current === 'GET_READY' || state.current === 'STORY_INTRO') {
             state.bird.y = 160 + Math.sin(state.frames * 0.1) * 8; state.bird.velocity = 0;
@@ -759,7 +815,11 @@
             if (bird.y + bird.radius >= GH - fg.h) {
                 bird.y = GH - fg.h - bird.radius;
                 playSound('die'); state.shake = 10; createParticles(bird.x, bird.y + bird.radius, 'dust');
-                state.current = 'OVER'; state.animTimer = 0; 
+                if (state.current === 'TUTORIAL') {
+                    resetTutorial();
+                } else {
+                    state.current = 'OVER'; state.animTimer = 0; 
+                }
             }
             if (bird.y < 0) bird.velocity = 0.5;
         }
@@ -777,7 +837,12 @@
                 let bx = bird.x - 8, by = bird.y - 8, bw = 16, bh = 16;
                 if (bx + bw > p.x && bx < p.x + pipes.w) {
                     if (by < p.y || by + bh > p.y + pipes.gap) {
-                        playSound('die'); state.shake = 10; state.current = 'OVER'; state.animTimer = 0;
+                        playSound('die'); state.shake = 10;
+                        if (state.current === 'TUTORIAL') {
+                            resetTutorial();
+                        } else {
+                            state.current = 'OVER'; state.animTimer = 0;
+                        }
                     }
                 }
                 if (p.x + pipes.w < bird.x && !p.passed) {
@@ -809,6 +874,8 @@
                                 localStorage.setItem("fb_story_prog", JSON.stringify(state.storyProgress));
                             }
                         }
+                    } else if (state.current === 'TUTORIAL') {
+                        if (state.score >= 1) state.tutorialStep = Math.max(state.tutorialStep, 2);
                     }
                 }
                 if (p.x + pipes.w < -20) { pipes.items.shift(); i--; }
@@ -816,6 +883,13 @@
         } else if (state.current === 'OVER' || state.current === 'STORY_WIN') {
             if (state.bird.y < GH - state.fg.h - state.bird.radius) {
                 state.bird.velocity += state.bird.gravity; state.bird.y += state.bird.velocity;
+            }
+        }
+
+        if (state.current === 'TUTORIAL') {
+            state.tutorialTimer++;
+            if (state.tutorialTimer > 180 && state.tutorialStep === 0) {
+                state.tutorialStep = 1;
             }
         }
     }
@@ -830,6 +904,7 @@
         if (current === 'SHOP') drawShop();
         else if (current === 'DEVLOG') drawDevlog();
         else if (current === 'STORY_MAP') drawStoryMap();
+        else if (current === 'TUTORIAL') drawTutorial();
         else {
             drawBackground(); 
             if (['GAME', 'OVER', 'STORY_GAME', 'STORY_WIN'].includes(current)) drawPipes();
@@ -890,6 +965,7 @@
             if (state.current === 'MENU') {
                 if (inBtn(p, UI.menu.btnPlay)) hover = UI.menu.btnPlay.id;
                 else if (inBtn(p, UI.menu.btnStory)) hover = UI.menu.btnStory.id;
+                else if (inBtn(p, UI.menu.btnTutorial)) hover = UI.menu.btnTutorial.id;
                 else if (inBtn(p, UI.menu.btnShop)) hover = UI.menu.btnShop.id;
                 else if (inBtn(p, UI.menu.btnDev)) hover = UI.menu.btnDev.id;
             } else if (state.current === 'OVER') {
@@ -899,6 +975,8 @@
                 else if (state.shopButtons) { for(let btn of state.shopButtons) if (inBtn(p, btn)) hover = btn.id; }
             } else if (state.current === 'DEVLOG') {
                 if (inBtn(p, UI.dev.btnBack)) hover = UI.dev.btnBack.id;
+            } else if (state.current === 'TUTORIAL') {
+                if (inBtn(p, UI.tutorial.btnBack)) hover = UI.tutorial.btnBack.id;
             } else if (state.current === 'STORY_MAP') {
                 if (inBtn(p, UI.storyMap.btnBack)) hover = UI.storyMap.btnBack.id;
                 else if (state.storyLevelsBtns) { for(let btn of state.storyLevelsBtns) if (inBtn(p, btn) && !btn.locked) hover = btn.id; }
@@ -914,9 +992,12 @@
         if (e.type === 'keydown') {
             if (e.code !== 'Space' && e.code !== 'ArrowUp') return;
             e.preventDefault();
-            if (state.current === 'GAME' || state.current === 'GET_READY' || state.current === 'STORY_GAME') {
+            if (state.current === 'GAME' || state.current === 'GET_READY' || state.current === 'STORY_GAME' || state.current === 'TUTORIAL') {
                 if (state.current === 'GET_READY') { state.current = 'GAME'; state.bird.velocity = -state.bird.jump; playSound('jump'); }
-                else if ((state.current === 'GAME' || state.current === 'STORY_GAME') && state.bird.y > 0) { state.bird.velocity = -state.bird.jump; playSound('jump'); }
+                else if ((state.current === 'GAME' || state.current === 'STORY_GAME' || state.current === 'TUTORIAL') && state.bird.y > 0) {
+                    state.bird.velocity = -state.bird.jump; playSound('jump');
+                    if (state.current === 'TUTORIAL') state.tutorialStep = Math.max(state.tutorialStep, 1);
+                }
             }
             return;
         }
@@ -928,6 +1009,7 @@
             if (state.current === 'MENU') {
                 if (inBtn(p, UI.menu.btnPlay)) { state.activeBtn = UI.menu.btnPlay.id; playSound('click'); return; }
                 if (inBtn(p, UI.menu.btnStory)) { state.activeBtn = UI.menu.btnStory.id; playSound('click'); return; }
+                if (inBtn(p, UI.menu.btnTutorial)) { state.activeBtn = UI.menu.btnTutorial.id; playSound('click'); return; }
                 if (inBtn(p, UI.menu.btnShop)) { state.activeBtn = UI.menu.btnShop.id; playSound('click'); return; }
                 if (inBtn(p, UI.menu.btnDev)) { state.activeBtn = UI.menu.btnDev.id; playSound('click'); return; }
             } else if (state.current === 'OVER') {
@@ -953,6 +1035,8 @@
                 }
             } else if (state.current === 'DEVLOG') {
                 if (inBtn(p, UI.dev.btnBack)) { state.activeBtn = UI.dev.btnBack.id; playSound('click'); return; }
+            } else if (state.current === 'TUTORIAL') {
+                if (inBtn(p, UI.tutorial.btnBack)) { state.activeBtn = UI.tutorial.btnBack.id; playSound('click'); return; }
             } else if (state.current === 'STORY_MAP') {
                 if (inBtn(p, UI.storyMap.btnBack)) { state.activeBtn = UI.storyMap.btnBack.id; playSound('click'); return; }
                 if (state.storyLevelsBtns) {
@@ -971,7 +1055,10 @@
             }
 
             if (state.current === 'GET_READY') { state.current = 'GAME'; state.bird.velocity = -state.bird.jump; playSound('jump'); }
-            else if ((state.current === 'GAME' || state.current === 'STORY_GAME') && state.bird.y > 0) { state.bird.velocity = -state.bird.jump; playSound('jump'); }
+            else if ((state.current === 'GAME' || state.current === 'STORY_GAME' || state.current === 'TUTORIAL') && state.bird.y > 0) {
+                state.bird.velocity = -state.bird.jump; playSound('jump');
+                if (state.current === 'TUTORIAL') state.tutorialStep = Math.max(state.tutorialStep, 1);
+            }
         }
 
         if (e.type === 'mouseup' || e.type === 'touchend') {
@@ -981,12 +1068,20 @@
                     state.bird.y = 150; state.bird.velocity = 0; state.pipes.items = []; state.score = 0;
                     state.current = 'GET_READY'; state.particles = []; state.floatingTexts = [];
                     state.gameSpeed = 2; state.pipes.dx = 2; state.pipes.timer = 0; 
+                    state.pipes.gap = 120;
                 } 
                 else if (state.activeBtn === 'story_mode' && state.current === 'MENU') { state.current = 'STORY_MAP'; }
+                else if (state.activeBtn === 'tutorial' && state.current === 'MENU') {
+                    resetTutorial();
+                    state.current = 'TUTORIAL';
+                }
                 else if (state.activeBtn === 'shop' && state.current === 'MENU') state.current = 'SHOP';
                 else if (state.activeBtn === 'dev' && state.current === 'MENU') state.current = 'DEVLOG';
                 else if (state.activeBtn === 'ok' && state.current === 'OVER') { state.current = 'MENU'; state.particles = []; }
-                else if (state.activeBtn === 'back' && (state.current === 'SHOP' || state.current === 'DEVLOG' || state.current === 'STORY_MAP')) state.current = 'MENU';
+                else if (state.activeBtn === 'back' && (state.current === 'SHOP' || state.current === 'DEVLOG' || state.current === 'STORY_MAP' || state.current === 'TUTORIAL')) {
+                    state.current = 'MENU';
+                    state.pipes.gap = 120;
+                }
                 // STORY SPECIFIC
                 else if (state.activeBtn === 'story_go' && state.current === 'STORY_INTRO') {
                     state.bird.y = 150; state.bird.velocity = 0; state.pipes.items = []; state.score = 0;
