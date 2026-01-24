@@ -186,7 +186,7 @@
             btnTutorial: { id: 'tutorial', x: UI_METRICS.btnX, y: 205 + (UI_METRICS.btnHeight + UI_METRICS.btnSpacing) * 2, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "TUTORIAL", bg: "#26A69A" },
             btnShop: { id: 'shop', x: UI_METRICS.btnX, y: 205 + (UI_METRICS.btnHeight + UI_METRICS.btnSpacing) * 3, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "SHOP", bg: "#FF9800" },
             btnDev: { id: 'dev', x: UI_METRICS.btnX, y: 205 + (UI_METRICS.btnHeight + UI_METRICS.btnSpacing) * 4, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "DEVLOG", bg: "#607D8B" },
-            btnGlobal: { id: 'global', x: UI_METRICS.btnX, y: 205 + (UI_METRICS.btnHeight + UI_METRICS.btnSpacing) * 5, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "GLOBAL", bg: "#00BCD4" }
+            btnGlobal: { id: 'global', x: UI_METRICS.btnX, y: 205 + (UI_METRICS.btnHeight + UI_METRICS.btnSpacing) * 5, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "LEADERBOARD", bg: "#00BCD4" }
         },
         over: {
             btnOk: { id: 'ok', x: UI_METRICS.btnX, y: 330, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "OK", bg: "#4CAF50" }
@@ -208,8 +208,10 @@
         },
         global: {
             btnBack: { id: 'back', x: 20, y: 20, w: 50, h: UI_METRICS.btnHeight, text: "<", bg: "#D32F2F" },
-            btnName: { id: 'global_name', x: UI_METRICS.btnX, y: 300, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "EDIT NAME", bg: "#29B6F6" },
-            btnSubmit: { id: 'global_submit', x: UI_METRICS.btnX, y: 340, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "SUBMIT", bg: "#4CAF50" }
+            btnName: { id: 'global_name', x: UI_METRICS.btnX, y: 370, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "EDIT NAME", bg: "#29B6F6" },
+            btnRefresh: { id: 'global_refresh', x: UI_METRICS.btnX, y: 410, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "REFRESH", bg: "#4CAF50" },
+            btnPrev: { id: 'global_prev', x: 40, y: 340, w: 60, h: 24, text: "<", bg: "#455A64" },
+            btnNext: { id: 'global_next', x: 220, y: 340, w: 60, h: 24, text: ">", bg: "#455A64" }
         },
         tutorial: {
             btnBack: { id: 'back', x: 20, y: 20, w: 50, h: UI_METRICS.btnHeight, text: "<", bg: "#D32F2F" }
@@ -273,6 +275,7 @@
         tutorialStep: 0,
         tutorialTimer: 0,
         playerName: "PLAYER",
+        needsNamePrompt: false,
         globalScores: {
             status: 'idle',
             entries: [],
@@ -281,7 +284,11 @@
             lastFetched: 0,
             submitting: false,
             submitStatus: 'idle',
-            lastSubmitScore: null
+            lastSubmitScore: null,
+            page: 0,
+            pageSize: 10,
+            totalPages: 1,
+            playerRank: null
         },
         ghost: {
             available: false,
@@ -383,19 +390,44 @@
         };
     }
 
-    const SHEETDB_ENDPOINT = "https://sheetdb.io/api/v1/boju8m5dk6wmn";
+    const SUPABASE_URL = "https://vhxyfcefylhdtfjhevvr.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_x87tq9wmWF3AVF1dyUS9pQ_Fs80Ujke";
+    const SUPABASE_HEADERS = {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        "Content-Type": "application/json"
+    };
     const GLOBAL_FETCH_COOLDOWN = 15000;
 
     function canSubmitGlobalScore(score) {
-        return Number.isFinite(score) && score > 0 && !state.globalScores.submitting;
+        return Number.isFinite(score) && score > 0 && !state.globalScores.submitting && Boolean(state.playerName);
     }
 
     function normalizeLeaderboardEntry(entry) {
         const score = Number(entry?.score);
         return {
-            name: (entry?.name || "PLAYER").toString().slice(0, 12),
+            name: (entry?.display_name || "PLAYER").toString().slice(0, 12),
             score: Number.isFinite(score) ? score : 0
         };
+    }
+
+    function updateLeaderboardPaging() {
+        const total = state.globalScores.entries.length;
+        state.globalScores.totalPages = Math.max(1, Math.ceil(total / state.globalScores.pageSize));
+        state.globalScores.page = clamp(state.globalScores.page, 0, state.globalScores.totalPages - 1);
+    }
+
+    function updatePlayerRank() {
+        const bestScore = state.bestScore;
+        if (!bestScore || bestScore <= 0) {
+            state.globalScores.playerRank = null;
+            return;
+        }
+        const entries = state.globalScores.entries;
+        const matchIndex = entries.findIndex(
+            (entry) => entry.score === bestScore && entry.name === state.playerName
+        );
+        state.globalScores.playerRank = matchIndex === -1 ? null : matchIndex + 1;
     }
 
     function fetchGlobalScores(force = false) {
@@ -405,7 +437,9 @@
         state.globalScores.status = 'loading';
         state.globalScores.error = null;
 
-        fetch(`${SHEETDB_ENDPOINT}?sort_by=score&sort_order=desc&limit=5`)
+        fetch(`${SUPABASE_URL}/rest/v1/leaderboard_scores?select=display_name,score&order=score.desc&limit=100`, {
+            headers: SUPABASE_HEADERS
+        })
             .then((res) => {
                 if (!res.ok) throw new Error('Fetch failed');
                 return res.json();
@@ -417,6 +451,8 @@
                 state.globalScores.topScore = entries[0]?.score ?? null;
                 state.globalScores.status = 'ready';
                 state.globalScores.lastFetched = Date.now();
+                updateLeaderboardPaging();
+                updatePlayerRank();
             })
             .catch((err) => {
                 state.globalScores.status = 'error';
@@ -429,18 +465,14 @@
         state.globalScores.submitting = true;
         state.globalScores.submitStatus = 'submitting';
         const payload = {
-            data: [
-                {
-                    name: state.playerName,
-                    score: Math.floor(score),
-                    submitted_at: new Date().toISOString()
-                }
-            ]
+            p_score: Math.floor(score),
+            p_display_name: state.playerName,
+            p_mode: "default"
         };
 
-        fetch(SHEETDB_ENDPOINT, {
+        fetch(`${SUPABASE_URL}/rest/v1/rpc/submit_score`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: SUPABASE_HEADERS,
             body: JSON.stringify(payload)
         })
             .then((res) => {
@@ -459,9 +491,12 @@
     function promptPlayerName() {
         const currentName = state.playerName || "PLAYER";
         const input = window.prompt("Enter your name (max 12 chars):", currentName);
+        state.needsNamePrompt = false;
         if (input === null) return;
         const cleaned = input.trim().toUpperCase().slice(0, 12) || "PLAYER";
         state.playerName = cleaned;
+        state.needsNamePrompt = false;
+        updatePlayerRank();
         try {
             localStorage.setItem("fb_player", JSON.stringify(cleaned));
         } catch (e) {}
@@ -469,6 +504,7 @@
 
     function openGlobalScores() {
         state.current = 'GLOBAL';
+        state.globalScores.page = 0;
         fetchGlobalScores();
     }
 
@@ -586,7 +622,14 @@
     if (storedSkin !== null) state.currentSkin = storedSkin;
     if (storedUnlocked !== null) state.unlockedSkins = storedUnlocked;
     if (storedStory !== null) state.storyProgress = storedStory;
-    if (storedPlayer !== null) state.playerName = storedPlayer;
+    if (storedPlayer !== null) {
+        state.playerName = storedPlayer;
+    } else {
+        state.needsNamePrompt = true;
+        setTimeout(() => {
+            if (state.needsNamePrompt) promptPlayerName();
+        }, 100);
+    }
     if (storedGhost) {
         const ghostData = storedGhost;
         if (ghostData && Array.isArray(ghostData.positions) && Array.isArray(ghostData.pipeSpawns)) {
@@ -1086,66 +1129,81 @@
 
     function drawGlobalScores() {
         ctx.fillStyle = "#1B2631"; ctx.fillRect(0,0,GW,GH);
-        ctx.fillStyle = "#ECEFF1"; ctx.textAlign = "center"; ctx.font = "20px 'Press Start 2P'"; ctx.fillText("GLOBAL SCORES", GW/2, 50);
+        ctx.fillStyle = "#ECEFF1"; ctx.textAlign = "center"; ctx.font = "20px 'Press Start 2P'"; ctx.fillText("LEADERBOARD", GW/2, 50);
         drawPixelBtn(UI.global.btnBack);
 
         ctx.font = "10px 'Press Start 2P'";
         ctx.fillStyle = "#B2EBF2";
         ctx.fillText(`PLAYER: ${state.playerName}`, GW / 2, 80);
         ctx.fillStyle = "#CFD8DC";
-        ctx.fillText(`LAST SCORE: ${state.lastScore}`, GW / 2, 100);
+        const playerBest = state.bestScore > 0 ? state.bestScore : "-";
+        const playerRank = state.globalScores.playerRank ? `#${state.globalScores.playerRank}` : "UNRANKED";
+        ctx.fillText(`YOUR BEST: ${playerBest}`, GW / 2, 100);
+        ctx.fillText(`YOUR RANK: ${playerRank}`, GW / 2, 120);
 
         const { status, entries } = state.globalScores;
         ctx.textAlign = "left";
         if (status === 'loading') {
             ctx.fillStyle = "#FFCA28";
-            ctx.fillText("LOADING...", 30, 130);
+            ctx.fillText("LOADING...", 30, 150);
         } else if (status === 'error') {
             ctx.fillStyle = "#EF5350";
-            ctx.fillText("COULD NOT LOAD.", 30, 130);
+            ctx.fillText("COULD NOT LOAD.", 30, 150);
         } else if (entries.length === 0) {
             ctx.fillStyle = "#CFD8DC";
-            ctx.fillText("NO SCORES YET.", 30, 130);
+            ctx.fillText("NO SCORES YET.", 30, 150);
         } else {
-            const startY = 130;
-            entries.forEach((entry, i) => {
-                const rank = `${i + 1}.`;
-                const y = startY + i * 28;
+            ctx.fillStyle = "#90CAF9";
+            ctx.font = "9px 'Press Start 2P'";
+            ctx.fillText("RANK", 30, 150);
+            ctx.fillText("NAME", 90, 150);
+            ctx.textAlign = "right";
+            ctx.fillText("SCORE", 290, 150);
+            ctx.textAlign = "left";
+            ctx.font = "10px 'Press Start 2P'";
+            const startIndex = state.globalScores.page * state.globalScores.pageSize;
+            const pageEntries = entries.slice(startIndex, startIndex + state.globalScores.pageSize);
+            const startY = 170;
+            pageEntries.forEach((entry, i) => {
+                const rank = `${startIndex + i + 1}.`;
+                const y = startY + i * 20;
                 ctx.fillStyle = "#FFF";
                 ctx.fillText(rank, 30, y);
                 ctx.fillStyle = "#B3E5FC";
-                ctx.fillText(entry.name, 70, y);
+                ctx.fillText(entry.name, 90, y);
                 ctx.fillStyle = "#FBC02D";
                 ctx.textAlign = "right";
                 ctx.fillText(entry.score.toString(), 290, y);
                 ctx.textAlign = "left";
             });
+            ctx.textAlign = "center";
+            ctx.fillStyle = "#CFD8DC";
+            ctx.font = "8px 'Press Start 2P'";
+            ctx.fillText(`PAGE ${state.globalScores.page + 1} / ${state.globalScores.totalPages}`, GW / 2, 332);
         }
 
-        const canSubmit = canSubmitGlobalScore(state.lastScore);
-        const submitBtn = {
-            ...UI.global.btnSubmit,
-            bg: canSubmit ? UI.global.btnSubmit.bg : "#455A64"
-        };
+        const prevActive = state.globalScores.page > 0;
+        const nextActive = state.globalScores.page < state.globalScores.totalPages - 1;
+        const prevBtn = { ...UI.global.btnPrev, bg: prevActive ? UI.global.btnPrev.bg : "#2C3E50" };
+        const nextBtn = { ...UI.global.btnNext, bg: nextActive ? UI.global.btnNext.bg : "#2C3E50" };
+        drawPixelBtn(prevBtn);
+        drawPixelBtn(nextBtn);
         drawPixelBtn(UI.global.btnName);
-        drawPixelBtn(submitBtn);
+        drawPixelBtn(UI.global.btnRefresh);
 
         ctx.textAlign = "center";
         if (state.globalScores.submitting) {
             ctx.fillStyle = "#FFCA28";
-            ctx.fillText("SUBMITTING...", GW / 2, GH - 30);
+            ctx.fillText("SENDING NEW BEST...", GW / 2, GH - 30);
         } else if (state.globalScores.submitStatus === 'success') {
             ctx.fillStyle = "#81C784";
-            ctx.fillText("SCORE SENT!", GW / 2, GH - 30);
+            ctx.fillText("NEW BEST SUBMITTED!", GW / 2, GH - 30);
         } else if (state.globalScores.submitStatus === 'error') {
             ctx.fillStyle = "#EF5350";
             ctx.fillText("SUBMIT FAILED.", GW / 2, GH - 30);
-        } else if (!canSubmit) {
-            ctx.fillStyle = "#90A4AE";
-            ctx.fillText("PLAY A ROUND TO SUBMIT.", GW / 2, GH - 30);
         } else {
             ctx.fillStyle = "#90A4AE";
-            ctx.fillText("BEAT THE WORLD!", GW / 2, GH - 30);
+            ctx.fillText("NEW BESTS SEND AUTOMATICALLY.", GW / 2, GH - 30);
         }
     }
 
@@ -1485,7 +1543,9 @@
             } else if (state.current === 'GLOBAL') {
                 if (inBtn(p, UI.global.btnBack)) hover = UI.global.btnBack.id;
                 else if (inBtn(p, UI.global.btnName)) hover = UI.global.btnName.id;
-                else if (inBtn(p, UI.global.btnSubmit)) hover = UI.global.btnSubmit.id;
+                else if (inBtn(p, UI.global.btnRefresh)) hover = UI.global.btnRefresh.id;
+                else if (inBtn(p, UI.global.btnPrev)) hover = UI.global.btnPrev.id;
+                else if (inBtn(p, UI.global.btnNext)) hover = UI.global.btnNext.id;
             } else if (state.current === 'TUTORIAL') {
                 if (inBtn(p, UI.tutorial.btnBack)) hover = UI.tutorial.btnBack.id;
             } else if (state.current === 'STORY_MAP') {
@@ -1550,7 +1610,9 @@
             } else if (state.current === 'GLOBAL') {
                 if (inBtn(p, UI.global.btnBack)) { state.activeBtn = UI.global.btnBack.id; playSound('click'); return; }
                 if (inBtn(p, UI.global.btnName)) { state.activeBtn = UI.global.btnName.id; playSound('click'); return; }
-                if (inBtn(p, UI.global.btnSubmit)) { state.activeBtn = UI.global.btnSubmit.id; playSound('click'); return; }
+                if (inBtn(p, UI.global.btnRefresh)) { state.activeBtn = UI.global.btnRefresh.id; playSound('click'); return; }
+                if (inBtn(p, UI.global.btnPrev)) { state.activeBtn = UI.global.btnPrev.id; playSound('click'); return; }
+                if (inBtn(p, UI.global.btnNext)) { state.activeBtn = UI.global.btnNext.id; playSound('click'); return; }
             } else if (state.current === 'TUTORIAL') {
                 if (inBtn(p, UI.tutorial.btnBack)) { state.activeBtn = UI.tutorial.btnBack.id; playSound('click'); return; }
             } else if (state.current === 'STORY_MAP') {
@@ -1599,8 +1661,14 @@
                 else if (state.activeBtn === 'global_name' && state.current === 'GLOBAL') {
                     promptPlayerName();
                 }
-                else if (state.activeBtn === 'global_submit' && state.current === 'GLOBAL') {
-                    submitGlobalScore(state.lastScore);
+                else if (state.activeBtn === 'global_refresh' && state.current === 'GLOBAL') {
+                    fetchGlobalScores(true);
+                }
+                else if (state.activeBtn === 'global_prev' && state.current === 'GLOBAL') {
+                    state.globalScores.page = Math.max(0, state.globalScores.page - 1);
+                }
+                else if (state.activeBtn === 'global_next' && state.current === 'GLOBAL') {
+                    state.globalScores.page = Math.min(state.globalScores.totalPages - 1, state.globalScores.page + 1);
                 }
                 // STORY SPECIFIC
                 else if (state.activeBtn === 'story_go' && state.current === 'STORY_INTRO') {
