@@ -207,7 +207,9 @@
             btnBack: { id: 'back', x: 20, y: 20, w: 50, h: UI_METRICS.btnHeight, text: "<", bg: "#D32F2F" }
         },
         global: {
-            btnBack: { id: 'back', x: 20, y: 20, w: 50, h: UI_METRICS.btnHeight, text: "<", bg: "#D32F2F" }
+            btnBack: { id: 'back', x: 20, y: 20, w: 50, h: UI_METRICS.btnHeight, text: "<", bg: "#D32F2F" },
+            btnName: { id: 'global_name', x: UI_METRICS.btnX, y: 300, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "EDIT NAME", bg: "#29B6F6" },
+            btnSubmit: { id: 'global_submit', x: UI_METRICS.btnX, y: 340, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "SUBMIT", bg: "#4CAF50" }
         },
         tutorial: {
             btnBack: { id: 'back', x: 20, y: 20, w: 50, h: UI_METRICS.btnHeight, text: "<", bg: "#D32F2F" }
@@ -238,6 +240,7 @@
         frames: 0,
         score: 0,
         bestScore: 0,
+        lastScore: 0,
         totalCoins: 0,
         runFrame: 0,
         runPrevBest: 0,
@@ -276,7 +279,9 @@
             topScore: null,
             error: null,
             lastFetched: 0,
-            submitting: false
+            submitting: false,
+            submitStatus: 'idle',
+            lastSubmitScore: null
         },
         ghost: {
             available: false,
@@ -381,6 +386,10 @@
     const SHEETDB_ENDPOINT = "https://sheetdb.io/api/v1/boju8m5dk6wmn";
     const GLOBAL_FETCH_COOLDOWN = 15000;
 
+    function canSubmitGlobalScore(score) {
+        return Number.isFinite(score) && score > 0 && !state.globalScores.submitting;
+    }
+
     function normalizeLeaderboardEntry(entry) {
         const score = Number(entry?.score);
         return {
@@ -416,9 +425,9 @@
     }
 
     function submitGlobalScore(score) {
-        if (!Number.isFinite(score) || score <= 0) return;
-        if (state.globalScores.submitting) return;
+        if (!canSubmitGlobalScore(score)) return;
         state.globalScores.submitting = true;
+        state.globalScores.submitStatus = 'submitting';
         const payload = {
             data: [
                 {
@@ -437,11 +446,25 @@
             .then((res) => {
                 if (!res.ok) throw new Error('Submit failed');
                 state.globalScores.submitting = false;
+                state.globalScores.submitStatus = 'success';
+                state.globalScores.lastSubmitScore = Math.floor(score);
                 fetchGlobalScores(true);
             })
             .catch(() => {
                 state.globalScores.submitting = false;
+                state.globalScores.submitStatus = 'error';
             });
+    }
+
+    function promptPlayerName() {
+        const currentName = state.playerName || "PLAYER";
+        const input = window.prompt("Enter your name (max 12 chars):", currentName);
+        if (input === null) return;
+        const cleaned = input.trim().toUpperCase().slice(0, 12) || "PLAYER";
+        state.playerName = cleaned;
+        try {
+            localStorage.setItem("fb_player", JSON.stringify(cleaned));
+        } catch (e) {}
     }
 
     function openGlobalScores() {
@@ -529,6 +552,7 @@
     }
 
     function endArcadeGame() {
+        state.lastScore = state.score;
         finishArcadeRun();
         state.current = 'OVER';
         state.animTimer = 0;
@@ -540,32 +564,39 @@
     canvas.height = GH;
     ctx.imageSmoothingEnabled = false;
 
-    try {
-        const storedBest = localStorage.getItem("fb_best");
-        const storedCoins = localStorage.getItem("fb_coins");
-        const storedSkin = localStorage.getItem("fb_skin");
-        const storedUnlocked = localStorage.getItem("fb_unlocked");
-        const storedStory = localStorage.getItem("fb_story_prog");
-        const storedGhost = localStorage.getItem("fb_ghost");
-        const storedPlayer = localStorage.getItem("fb_player");
-
-        if (storedBest) state.bestScore = JSON.parse(storedBest);
-        if (storedCoins) state.totalCoins = JSON.parse(storedCoins);
-        if (storedSkin) state.currentSkin = JSON.parse(storedSkin);
-        if (storedUnlocked) state.unlockedSkins = JSON.parse(storedUnlocked);
-        if (storedStory) state.storyProgress = JSON.parse(storedStory);
-        if (storedPlayer) state.playerName = JSON.parse(storedPlayer);
-        if (storedGhost) {
-            const ghostData = JSON.parse(storedGhost);
-            if (ghostData && Array.isArray(ghostData.positions) && Array.isArray(ghostData.pipeSpawns)) {
-                state.ghost.available = ghostData.positions.length > 0;
-                state.ghost.positions = ghostData.positions;
-                state.ghost.pipeSpawns = ghostData.pipeSpawns;
-                state.ghost.speedFrames = Array.isArray(ghostData.speedFrames) ? ghostData.speedFrames : [];
-                state.ghost.skinId = Number.isInteger(ghostData.skinId) ? ghostData.skinId : 0;
-            }
+    function safeParseStorage(key) {
+        try {
+            const raw = localStorage.getItem(key);
+            return raw ? JSON.parse(raw) : null;
+        } catch (e) {
+            return null;
         }
-    } catch (e) { console.warn("Storage not available"); }
+    }
+
+    const storedBest = safeParseStorage("fb_best");
+    const storedCoins = safeParseStorage("fb_coins");
+    const storedSkin = safeParseStorage("fb_skin");
+    const storedUnlocked = safeParseStorage("fb_unlocked");
+    const storedStory = safeParseStorage("fb_story_prog");
+    const storedGhost = safeParseStorage("fb_ghost");
+    const storedPlayer = safeParseStorage("fb_player");
+
+    if (storedBest !== null) state.bestScore = storedBest;
+    if (storedCoins !== null) state.totalCoins = storedCoins;
+    if (storedSkin !== null) state.currentSkin = storedSkin;
+    if (storedUnlocked !== null) state.unlockedSkins = storedUnlocked;
+    if (storedStory !== null) state.storyProgress = storedStory;
+    if (storedPlayer !== null) state.playerName = storedPlayer;
+    if (storedGhost) {
+        const ghostData = storedGhost;
+        if (ghostData && Array.isArray(ghostData.positions) && Array.isArray(ghostData.pipeSpawns)) {
+            state.ghost.available = ghostData.positions.length > 0;
+            state.ghost.positions = ghostData.positions;
+            state.ghost.pipeSpawns = ghostData.pipeSpawns;
+            state.ghost.speedFrames = Array.isArray(ghostData.speedFrames) ? ghostData.speedFrames : [];
+            state.ghost.skinId = Number.isInteger(ghostData.skinId) ? ghostData.skinId : 0;
+        }
+    }
     fetchGlobalScores();
 
     function createParticles(x, y, type) {
@@ -1061,6 +1092,8 @@
         ctx.font = "10px 'Press Start 2P'";
         ctx.fillStyle = "#B2EBF2";
         ctx.fillText(`PLAYER: ${state.playerName}`, GW / 2, 80);
+        ctx.fillStyle = "#CFD8DC";
+        ctx.fillText(`LAST SCORE: ${state.lastScore}`, GW / 2, 100);
 
         const { status, entries } = state.globalScores;
         ctx.textAlign = "left";
@@ -1089,9 +1122,31 @@
             });
         }
 
-        ctx.fillStyle = "#90A4AE";
+        const canSubmit = canSubmitGlobalScore(state.lastScore);
+        const submitBtn = {
+            ...UI.global.btnSubmit,
+            bg: canSubmit ? UI.global.btnSubmit.bg : "#455A64"
+        };
+        drawPixelBtn(UI.global.btnName);
+        drawPixelBtn(submitBtn);
+
         ctx.textAlign = "center";
-        ctx.fillText("BEAT THE WORLD!", GW / 2, GH - 40);
+        if (state.globalScores.submitting) {
+            ctx.fillStyle = "#FFCA28";
+            ctx.fillText("SUBMITTING...", GW / 2, GH - 30);
+        } else if (state.globalScores.submitStatus === 'success') {
+            ctx.fillStyle = "#81C784";
+            ctx.fillText("SCORE SENT!", GW / 2, GH - 30);
+        } else if (state.globalScores.submitStatus === 'error') {
+            ctx.fillStyle = "#EF5350";
+            ctx.fillText("SUBMIT FAILED.", GW / 2, GH - 30);
+        } else if (!canSubmit) {
+            ctx.fillStyle = "#90A4AE";
+            ctx.fillText("PLAY A ROUND TO SUBMIT.", GW / 2, GH - 30);
+        } else {
+            ctx.fillStyle = "#90A4AE";
+            ctx.fillText("BEAT THE WORLD!", GW / 2, GH - 30);
+        }
     }
 
     function spawnPipeAt(y, recordSpawn) {
@@ -1429,6 +1484,8 @@
                 if (inBtn(p, UI.dev.btnBack)) hover = UI.dev.btnBack.id;
             } else if (state.current === 'GLOBAL') {
                 if (inBtn(p, UI.global.btnBack)) hover = UI.global.btnBack.id;
+                else if (inBtn(p, UI.global.btnName)) hover = UI.global.btnName.id;
+                else if (inBtn(p, UI.global.btnSubmit)) hover = UI.global.btnSubmit.id;
             } else if (state.current === 'TUTORIAL') {
                 if (inBtn(p, UI.tutorial.btnBack)) hover = UI.tutorial.btnBack.id;
             } else if (state.current === 'STORY_MAP') {
@@ -1492,6 +1549,8 @@
                 if (inBtn(p, UI.dev.btnBack)) { state.activeBtn = UI.dev.btnBack.id; playSound('click'); return; }
             } else if (state.current === 'GLOBAL') {
                 if (inBtn(p, UI.global.btnBack)) { state.activeBtn = UI.global.btnBack.id; playSound('click'); return; }
+                if (inBtn(p, UI.global.btnName)) { state.activeBtn = UI.global.btnName.id; playSound('click'); return; }
+                if (inBtn(p, UI.global.btnSubmit)) { state.activeBtn = UI.global.btnSubmit.id; playSound('click'); return; }
             } else if (state.current === 'TUTORIAL') {
                 if (inBtn(p, UI.tutorial.btnBack)) { state.activeBtn = UI.tutorial.btnBack.id; playSound('click'); return; }
             } else if (state.current === 'STORY_MAP') {
@@ -1536,6 +1595,12 @@
                 else if (state.activeBtn === 'back' && (state.current === 'SHOP' || state.current === 'DEVLOG' || state.current === 'GLOBAL' || state.current === 'STORY_MAP' || state.current === 'TUTORIAL')) {
                     state.current = 'MENU';
                     state.pipes.gap = 120;
+                }
+                else if (state.activeBtn === 'global_name' && state.current === 'GLOBAL') {
+                    promptPlayerName();
+                }
+                else if (state.activeBtn === 'global_submit' && state.current === 'GLOBAL') {
+                    submitGlobalScore(state.lastScore);
                 }
                 // STORY SPECIFIC
                 else if (state.activeBtn === 'story_go' && state.current === 'STORY_INTRO') {
