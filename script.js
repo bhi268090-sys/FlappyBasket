@@ -232,6 +232,25 @@
         }
     };
 
+    const TUTORIAL_PANEL = { x: 10, y: 60, w: 300, h: 110 };
+    const TUTORIAL_STEPS = [
+        {
+            id: 0,
+            title: "TAP TO FLAP",
+            lines: ["KEEP A STEADY RHYTHM", "TO STAY AIRBORNE"]
+        },
+        {
+            id: 1,
+            title: "AIM FOR THE GAP",
+            lines: ["PASS THROUGH HOOPS", "TO SCORE POINTS"]
+        },
+        {
+            id: 2,
+            title: "DON'T HIT ANYTHING",
+            lines: ["AVOID PIPES &", "THE GROUND"]
+        }
+    ];
+
     const state = {
         current: 'MENU', // MENU, SHOP, DEVLOG, STORY_MAP, STORY_INTRO, GAME, STORY_GAME, TUTORIAL, OVER, STORY_WIN
         frames: 0,
@@ -370,6 +389,22 @@
         return '#' + color.replace(/^#/, '').replace(/../g, color => ('0'+Math.min(255, Math.max(0, parseInt(color, 16) + amount)).toString(16)).substr(-2));
     }
 
+    function clamp(value, min, max) {
+        return Math.min(max, Math.max(min, value));
+    }
+
+    function getBirdRotation() {
+        const { bird, current } = state;
+        const isPlaying = ['GAME', 'STORY_GAME', 'TUTORIAL'].includes(current);
+        if (isPlaying) {
+            return clamp(bird.velocity * 0.1, -Math.PI / 4, Math.PI / 3);
+        }
+        if (current === 'OVER' || current === 'STORY_WIN') {
+            return clamp(bird.velocity * 0.12, -Math.PI / 6, Math.PI / 2);
+        }
+        return 0;
+    }
+
     function drawPixelBtn(btn) {
         const { id, x, y, w, h, text, bg } = btn;
         const isActive = state.activeBtn === id;
@@ -498,12 +533,9 @@
         ctx.save();
         ctx.translate(dx, dy);
         let rot = 0;
-        const isGame = current === 'GAME' || current === 'STORY_GAME';
-        const isOver = current === 'OVER' || current === 'STORY_WIN';
-        
-        if (isGame && overrideSkinId === null) rot = Math.min(Math.PI / 4, Math.max(-Math.PI / 4, bird.velocity * 0.1));
-        else if (isOver && overrideSkinId === null) rot = state.frames * 0.2; 
-        
+        if (overrideSkinId === null) {
+            rot = getBirdRotation();
+        }
         ctx.rotate(rot);
         const pSize = 1.5; 
         const off = -(16 * pSize) / 2;
@@ -738,24 +770,19 @@
         drawPixelBtn(UI.tutorial.btnBack);
 
         ctx.fillStyle = "rgba(0,0,0,0.6)";
-        ctx.fillRect(10, 70, 300, 90);
+        ctx.fillRect(TUTORIAL_PANEL.x, TUTORIAL_PANEL.y, TUTORIAL_PANEL.w, TUTORIAL_PANEL.h);
         ctx.strokeStyle = "#FFF";
         ctx.lineWidth = 3;
-        ctx.strokeRect(10, 70, 300, 90);
+        ctx.strokeRect(TUTORIAL_PANEL.x, TUTORIAL_PANEL.y, TUTORIAL_PANEL.w, TUTORIAL_PANEL.h);
 
+        const step = TUTORIAL_STEPS[Math.min(state.tutorialStep, TUTORIAL_STEPS.length - 1)];
         ctx.textAlign = "center";
         ctx.fillStyle = "#FFF";
+        ctx.font = "12px 'Press Start 2P'";
+        ctx.fillText(step.title, GW / 2, 90);
         ctx.font = "10px 'Press Start 2P'";
-        if (state.tutorialStep === 0) {
-            ctx.fillText("CLICK / TAP TO FLAP", GW / 2, 105);
-            ctx.fillText("KEEP THE BALL AIRBORNE", GW / 2, 130);
-        } else if (state.tutorialStep === 1) {
-            ctx.fillText("PASS THROUGH THE HOOPS", GW / 2, 105);
-            ctx.fillText("EARN POINTS", GW / 2, 130);
-        } else {
-            ctx.fillText("AVOID HITTING PIPES", GW / 2, 105);
-            ctx.fillText("AND THE GROUND", GW / 2, 130);
-        }
+        ctx.fillText(step.lines[0], GW / 2, 115);
+        ctx.fillText(step.lines[1], GW / 2, 140);
     }
 
     function drawDevlog() {
