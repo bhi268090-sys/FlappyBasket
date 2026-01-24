@@ -916,6 +916,40 @@
         CHANGELOG.forEach((log, i) => { ctx.fillText(log, 20, startY + (i * 20)); });
     }
 
+    function spawnPipeAt(y, recordSpawn) {
+        state.pipes.items.push({ x: GW, y, passed: false });
+        if (recordSpawn) {
+            state.recording.pipeSpawns.push({ frame: state.runFrame, y });
+        }
+    }
+
+    function updateArcadePipeSpawns() {
+        const { pipes, fg, ghost, recording } = state;
+        const hasGhostSpawns = ghost.playback && ghost.pipeSpawns.length > 0;
+
+        if (hasGhostSpawns) {
+            while (ghost.pipeIndex < ghost.pipeSpawns.length &&
+                ghost.pipeSpawns[ghost.pipeIndex].frame <= state.runFrame) {
+                const ghostSpawn = ghost.pipeSpawns[ghost.pipeIndex];
+                spawnPipeAt(ghostSpawn.y, recording.active);
+                ghost.pipeIndex++;
+            }
+            if (ghost.pipeIndex >= ghost.pipeSpawns.length) {
+                ghost.playback = false;
+                pipes.timer = 0;
+            }
+        }
+
+        if (!ghost.playback) {
+            pipes.timer += state.gameSpeed; 
+            if (pipes.timer >= 200) {
+                pipes.timer = 0; 
+                const spawnY = Math.floor(Math.random() * (GH - fg.h - 220)) + 50;
+                spawnPipeAt(spawnY, recording.active);
+            }
+        }
+    }
+
     function update() {
         if (state.shake > 0) state.shake--;
         if (state.flash > 0) state.flash -= 0.1;
@@ -983,32 +1017,12 @@
         if (isPlaying) {
             const { pipes, bird, fg } = state;
             if (state.current === 'GAME') {
-                if (state.ghost.playback && state.ghost.pipeSpawns.length > 0) {
-                    while (state.ghost.pipeIndex < state.ghost.pipeSpawns.length &&
-                        state.ghost.pipeSpawns[state.ghost.pipeIndex].frame <= state.runFrame) {
-                        const ghostSpawn = state.ghost.pipeSpawns[state.ghost.pipeIndex];
-                        pipes.items.push({ x: GW, y: ghostSpawn.y, passed: false });
-                        if (state.recording.active) {
-                            state.recording.pipeSpawns.push({ frame: state.runFrame, y: ghostSpawn.y });
-                        }
-                        state.ghost.pipeIndex++;
-                    }
-                } else {
-                    pipes.timer += state.gameSpeed; 
-                    if (pipes.timer >= 200) {
-                        pipes.timer = 0; 
-                        const spawnY = Math.floor(Math.random() * (GH - fg.h - 220)) + 50;
-                        pipes.items.push({ x: GW, y: spawnY, passed: false });
-                        if (state.recording.active) {
-                            state.recording.pipeSpawns.push({ frame: state.runFrame, y: spawnY });
-                        }
-                    }
-                }
+                updateArcadePipeSpawns();
             } else {
                 pipes.timer += state.gameSpeed; 
                 if (pipes.timer >= 200) {
                     pipes.timer = 0; 
-                    pipes.items.push({ x: GW, y: Math.floor(Math.random() * (GH - fg.h - 220)) + 50, passed: false });
+                    spawnPipeAt(Math.floor(Math.random() * (GH - fg.h - 220)) + 50, false);
                 }
             }
             for (let i = 0; i < pipes.items.length; i++) {
