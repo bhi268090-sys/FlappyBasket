@@ -209,7 +209,8 @@
             btnStory: { id: 'story_mode', x: 85, y: 255, w: 150, h: 40, text: "STORY", bg: "#7E57C2" },
             btnTutorial: { id: 'tutorial', x: 85, y: 305, w: 150, h: 40, text: "TUTORIAL", bg: "#26A69A" },
             btnShop: { id: 'shop', x: 85, y: 355, w: 150, h: 30, text: "SHOP", bg: "#FF9800" },
-            btnDev: { id: 'dev', x: 85, y: 395, w: 150, h: 25, text: "DEVLOG", bg: "#607D8B" }
+            btnDev: { id: 'dev', x: 85, y: 390, w: 150, h: 25, text: "DEVLOG", bg: "#607D8B" },
+            btnGlobal: { id: 'global', x: 85, y: 420, w: 150, h: 25, text: "GLOBAL", bg: "#00BCD4" }
         },
         over: {
             btnOk: { id: 'ok', x: 110, y: 330, w: 100, h: 40, text: "OK", bg: "#4CAF50" }
@@ -227,6 +228,9 @@
             btnBack: { id: 'back', x: 20, y: 20, w: 80, h: 40, text: "<", bg: "#D32F2F" }
         },
         dev: {
+            btnBack: { id: 'back', x: 20, y: 20, w: 80, h: 40, text: "<", bg: "#D32F2F" }
+        },
+        global: {
             btnBack: { id: 'back', x: 20, y: 20, w: 80, h: 40, text: "<", bg: "#D32F2F" }
         },
         tutorial: {
@@ -254,7 +258,7 @@
     ];
 
     const state = {
-        current: 'MENU', // MENU, SHOP, DEVLOG, STORY_MAP, STORY_INTRO, GAME, STORY_GAME, TUTORIAL, OVER, STORY_WIN
+        current: 'MENU', // MENU, SHOP, DEVLOG, GLOBAL, STORY_MAP, STORY_INTRO, GAME, STORY_GAME, TUTORIAL, OVER, STORY_WIN
         frames: 0,
         score: 0,
         bestScore: 0,
@@ -282,6 +286,15 @@
         hoverBtn: null,
         tutorialStep: 0,
         tutorialTimer: 0,
+        playerName: "PLAYER",
+        globalScores: {
+            status: 'idle',
+            entries: [],
+            topScore: null,
+            error: null,
+            lastFetched: 0,
+            submitting: false
+        },
         ghost: {
             available: false,
             playback: false,
@@ -381,6 +394,77 @@
         };
     }
 
+    const SHEETDB_ENDPOINT = "https://sheetdb.io/api/v1/boju8m5dk6wmn";
+    const GLOBAL_FETCH_COOLDOWN = 15000;
+
+    function normalizeLeaderboardEntry(entry) {
+        const score = Number(entry?.score);
+        return {
+            name: (entry?.name || "PLAYER").toString().slice(0, 12),
+            score: Number.isFinite(score) ? score : 0
+        };
+    }
+
+    function fetchGlobalScores(force = false) {
+        const now = Date.now();
+        if (!force && state.globalScores.status === 'loading') return;
+        if (!force && now - state.globalScores.lastFetched < GLOBAL_FETCH_COOLDOWN) return;
+        state.globalScores.status = 'loading';
+        state.globalScores.error = null;
+
+        fetch(`${SHEETDB_ENDPOINT}?sort_by=score&sort_order=desc&limit=5`)
+            .then((res) => {
+                if (!res.ok) throw new Error('Fetch failed');
+                return res.json();
+            })
+            .then((data) => {
+                const entries = Array.isArray(data) ? data.map(normalizeLeaderboardEntry) : [];
+                entries.sort((a, b) => b.score - a.score);
+                state.globalScores.entries = entries;
+                state.globalScores.topScore = entries[0]?.score ?? null;
+                state.globalScores.status = 'ready';
+                state.globalScores.lastFetched = Date.now();
+            })
+            .catch((err) => {
+                state.globalScores.status = 'error';
+                state.globalScores.error = err?.message || 'Fetch failed';
+            });
+    }
+
+    function submitGlobalScore(score) {
+        if (!Number.isFinite(score) || score <= 0) return;
+        if (state.globalScores.submitting) return;
+        state.globalScores.submitting = true;
+        const payload = {
+            data: [
+                {
+                    name: state.playerName,
+                    score: Math.floor(score),
+                    submitted_at: new Date().toISOString()
+                }
+            ]
+        };
+
+        fetch(SHEETDB_ENDPOINT, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+        })
+            .then((res) => {
+                if (!res.ok) throw new Error('Submit failed');
+                state.globalScores.submitting = false;
+                fetchGlobalScores(true);
+            })
+            .catch(() => {
+                state.globalScores.submitting = false;
+            });
+    }
+
+    function openGlobalScores() {
+        state.current = 'GLOBAL';
+        fetchGlobalScores();
+    }
+
     function setupGhostPlayback() {
         const ghost = state.ghost;
         ghost.playback = ghost.available && ghost.positions.length > 0 && ghost.pipeSpawns.length > 0;
@@ -444,6 +528,7 @@
     function finishArcadeRun() {
         if (state.runIsNewBest) {
             saveGhostRun();
+            submitGlobalScore(state.score);
         }
         state.recording.active = false;
     }
@@ -467,12 +552,14 @@
         const storedUnlocked = localStorage.getItem("fb_unlocked");
         const storedStory = localStorage.getItem("fb_story_prog");
         const storedGhost = localStorage.getItem("fb_ghost");
+        const storedPlayer = localStorage.getItem("fb_player");
 
         if (storedBest) state.bestScore = JSON.parse(storedBest);
         if (storedCoins) state.totalCoins = JSON.parse(storedCoins);
         if (storedSkin) state.currentSkin = JSON.parse(storedSkin);
         if (storedUnlocked) state.unlockedSkins = JSON.parse(storedUnlocked);
         if (storedStory) state.storyProgress = JSON.parse(storedStory);
+        if (storedPlayer) state.playerName = JSON.parse(storedPlayer);
         if (storedGhost) {
             const ghostData = JSON.parse(storedGhost);
             if (ghostData && Array.isArray(ghostData.positions) && Array.isArray(ghostData.pipeSpawns)) {
@@ -484,6 +571,7 @@
             }
         }
     } catch (e) { console.warn("Storage not available"); }
+    fetchGlobalScores();
 
     function createParticles(x, y, type) {
         const count = type === 'score' ? 30 : 15;
@@ -745,11 +833,16 @@
         ctx.fillStyle = "#FF5722"; ctx.strokeText("FLAPPY", GW / 2, 70); ctx.fillText("FLAPPY", GW / 2, 70);
         ctx.strokeText("BASKET", GW / 2, 105); ctx.fillText("BASKET", GW / 2, 105);
         ctx.fillStyle = "#FBC02D"; ctx.font = "10px 'Press Start 2P'"; ctx.fillText(`TOTAL COINS: ${totalCoins}`, GW / 2, 135);
+        if (state.globalScores.topScore !== null) {
+            ctx.fillStyle = "#80DEEA";
+            ctx.fillText(`GLOBAL BEST: ${state.globalScores.topScore}`, GW / 2, 150);
+        }
         drawPixelBtn(UI.menu.btnPlay); 
         drawPixelBtn(UI.menu.btnStory); 
         drawPixelBtn(UI.menu.btnTutorial);
         drawPixelBtn(UI.menu.btnShop); 
         drawPixelBtn(UI.menu.btnDev);
+        drawPixelBtn(UI.menu.btnGlobal);
         drawBird(GW / 2, 175);
     }
 
@@ -914,6 +1007,47 @@
         ctx.textAlign = "left"; ctx.font = "8px 'Press Start 2P'"; ctx.fillStyle = "#FFF";
         let startY = 100;
         CHANGELOG.forEach((log, i) => { ctx.fillText(log, 20, startY + (i * 20)); });
+    }
+
+    function drawGlobalScores() {
+        ctx.fillStyle = "#1B2631"; ctx.fillRect(0,0,GW,GH);
+        ctx.fillStyle = "#ECEFF1"; ctx.textAlign = "center"; ctx.font = "20px 'Press Start 2P'"; ctx.fillText("GLOBAL SCORES", GW/2, 50);
+        drawPixelBtn(UI.global.btnBack);
+
+        ctx.font = "10px 'Press Start 2P'";
+        ctx.fillStyle = "#B2EBF2";
+        ctx.fillText(`PLAYER: ${state.playerName}`, GW / 2, 80);
+
+        const { status, entries } = state.globalScores;
+        ctx.textAlign = "left";
+        if (status === 'loading') {
+            ctx.fillStyle = "#FFCA28";
+            ctx.fillText("LOADING...", 30, 130);
+        } else if (status === 'error') {
+            ctx.fillStyle = "#EF5350";
+            ctx.fillText("COULD NOT LOAD.", 30, 130);
+        } else if (entries.length === 0) {
+            ctx.fillStyle = "#CFD8DC";
+            ctx.fillText("NO SCORES YET.", 30, 130);
+        } else {
+            const startY = 130;
+            entries.forEach((entry, i) => {
+                const rank = `${i + 1}.`;
+                const y = startY + i * 28;
+                ctx.fillStyle = "#FFF";
+                ctx.fillText(rank, 30, y);
+                ctx.fillStyle = "#B3E5FC";
+                ctx.fillText(entry.name, 70, y);
+                ctx.fillStyle = "#FBC02D";
+                ctx.textAlign = "right";
+                ctx.fillText(entry.score.toString(), 290, y);
+                ctx.textAlign = "left";
+            });
+        }
+
+        ctx.fillStyle = "#90A4AE";
+        ctx.textAlign = "center";
+        ctx.fillText("BEAT THE WORLD!", GW / 2, GH - 40);
     }
 
     function spawnPipeAt(y, recordSpawn) {
@@ -1112,6 +1246,7 @@
         
         if (current === 'SHOP') drawShop();
         else if (current === 'DEVLOG') drawDevlog();
+        else if (current === 'GLOBAL') drawGlobalScores();
         else if (current === 'STORY_MAP') drawStoryMap();
         else if (current === 'TUTORIAL') drawTutorial();
         else {
@@ -1178,6 +1313,7 @@
                 else if (inBtn(p, UI.menu.btnTutorial)) hover = UI.menu.btnTutorial.id;
                 else if (inBtn(p, UI.menu.btnShop)) hover = UI.menu.btnShop.id;
                 else if (inBtn(p, UI.menu.btnDev)) hover = UI.menu.btnDev.id;
+                else if (inBtn(p, UI.menu.btnGlobal)) hover = UI.menu.btnGlobal.id;
             } else if (state.current === 'OVER') {
                  if (state.animTimer > 30 && inBtn(p, { ...UI.over.btnOk, y: 330 })) hover = UI.over.btnOk.id;
             } else if (state.current === 'SHOP') {
@@ -1185,6 +1321,8 @@
                 else if (state.shopButtons) { for(let btn of state.shopButtons) if (inBtn(p, btn)) hover = btn.id; }
             } else if (state.current === 'DEVLOG') {
                 if (inBtn(p, UI.dev.btnBack)) hover = UI.dev.btnBack.id;
+            } else if (state.current === 'GLOBAL') {
+                if (inBtn(p, UI.global.btnBack)) hover = UI.global.btnBack.id;
             } else if (state.current === 'TUTORIAL') {
                 if (inBtn(p, UI.tutorial.btnBack)) hover = UI.tutorial.btnBack.id;
             } else if (state.current === 'STORY_MAP') {
@@ -1222,6 +1360,7 @@
                 if (inBtn(p, UI.menu.btnTutorial)) { state.activeBtn = UI.menu.btnTutorial.id; playSound('click'); return; }
                 if (inBtn(p, UI.menu.btnShop)) { state.activeBtn = UI.menu.btnShop.id; playSound('click'); return; }
                 if (inBtn(p, UI.menu.btnDev)) { state.activeBtn = UI.menu.btnDev.id; playSound('click'); return; }
+                if (inBtn(p, UI.menu.btnGlobal)) { state.activeBtn = UI.menu.btnGlobal.id; playSound('click'); return; }
             } else if (state.current === 'OVER') {
                 if (inBtn(p, { ...UI.over.btnOk, y: 330 })) { state.activeBtn = UI.over.btnOk.id; playSound('click'); return; }
             } else if (state.current === 'SHOP') {
@@ -1245,6 +1384,8 @@
                 }
             } else if (state.current === 'DEVLOG') {
                 if (inBtn(p, UI.dev.btnBack)) { state.activeBtn = UI.dev.btnBack.id; playSound('click'); return; }
+            } else if (state.current === 'GLOBAL') {
+                if (inBtn(p, UI.global.btnBack)) { state.activeBtn = UI.global.btnBack.id; playSound('click'); return; }
             } else if (state.current === 'TUTORIAL') {
                 if (inBtn(p, UI.tutorial.btnBack)) { state.activeBtn = UI.tutorial.btnBack.id; playSound('click'); return; }
             } else if (state.current === 'STORY_MAP') {
@@ -1284,8 +1425,9 @@
                 }
                 else if (state.activeBtn === 'shop' && state.current === 'MENU') state.current = 'SHOP';
                 else if (state.activeBtn === 'dev' && state.current === 'MENU') state.current = 'DEVLOG';
+                else if (state.activeBtn === 'global' && state.current === 'MENU') openGlobalScores();
                 else if (state.activeBtn === 'ok' && state.current === 'OVER') { state.current = 'MENU'; state.particles = []; }
-                else if (state.activeBtn === 'back' && (state.current === 'SHOP' || state.current === 'DEVLOG' || state.current === 'STORY_MAP' || state.current === 'TUTORIAL')) {
+                else if (state.activeBtn === 'back' && (state.current === 'SHOP' || state.current === 'DEVLOG' || state.current === 'GLOBAL' || state.current === 'STORY_MAP' || state.current === 'TUTORIAL')) {
                     state.current = 'MENU';
                     state.pipes.gap = 120;
                 }
