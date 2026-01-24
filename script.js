@@ -203,38 +203,45 @@
         "v1.0: Initial Release"
     ];
 
+    const UI_METRICS = {
+        btnWidth: 140,
+        btnHeight: 32,
+        btnSpacing: 10,
+        btnX: (GW - 140) / 2
+    };
+
     const UI = {
         menu: {
-            btnPlay: { id: 'play', x: 85, y: 205, w: 150, h: 40, text: "ARCADE", bg: "#4CAF50" },
-            btnStory: { id: 'story_mode', x: 85, y: 255, w: 150, h: 40, text: "STORY", bg: "#7E57C2" },
-            btnTutorial: { id: 'tutorial', x: 85, y: 305, w: 150, h: 40, text: "TUTORIAL", bg: "#26A69A" },
-            btnShop: { id: 'shop', x: 85, y: 355, w: 150, h: 30, text: "SHOP", bg: "#FF9800" },
-            btnDev: { id: 'dev', x: 85, y: 390, w: 150, h: 25, text: "DEVLOG", bg: "#607D8B" },
-            btnGlobal: { id: 'global', x: 85, y: 420, w: 150, h: 25, text: "GLOBAL", bg: "#00BCD4" }
+            btnPlay: { id: 'play', x: UI_METRICS.btnX, y: 205, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "ARCADE", bg: "#4CAF50" },
+            btnStory: { id: 'story_mode', x: UI_METRICS.btnX, y: 205 + (UI_METRICS.btnHeight + UI_METRICS.btnSpacing), w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "STORY", bg: "#7E57C2" },
+            btnTutorial: { id: 'tutorial', x: UI_METRICS.btnX, y: 205 + (UI_METRICS.btnHeight + UI_METRICS.btnSpacing) * 2, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "TUTORIAL", bg: "#26A69A" },
+            btnShop: { id: 'shop', x: UI_METRICS.btnX, y: 205 + (UI_METRICS.btnHeight + UI_METRICS.btnSpacing) * 3, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "SHOP", bg: "#FF9800" },
+            btnDev: { id: 'dev', x: UI_METRICS.btnX, y: 205 + (UI_METRICS.btnHeight + UI_METRICS.btnSpacing) * 4, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "DEVLOG", bg: "#607D8B" },
+            btnGlobal: { id: 'global', x: UI_METRICS.btnX, y: 205 + (UI_METRICS.btnHeight + UI_METRICS.btnSpacing) * 5, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "GLOBAL", bg: "#00BCD4" }
         },
         over: {
-            btnOk: { id: 'ok', x: 110, y: 330, w: 100, h: 40, text: "OK", bg: "#4CAF50" }
+            btnOk: { id: 'ok', x: UI_METRICS.btnX, y: 330, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "OK", bg: "#4CAF50" }
         },
         storyMap: {
-            btnBack: { id: 'back', x: 20, y: 20, w: 80, h: 40, text: "<", bg: "#D32F2F" }
+            btnBack: { id: 'back', x: 20, y: 20, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "<", bg: "#D32F2F" }
         },
         storyIntro: {
-            btnGo: { id: 'story_go', x: 110, y: 380, w: 100, h: 40, text: "GO!", bg: "#4CAF50" }
+            btnGo: { id: 'story_go', x: UI_METRICS.btnX, y: 380, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "GO!", bg: "#4CAF50" }
         },
         storyWin: {
-            btnNext: { id: 'story_next', x: 90, y: 300, w: 140, h: 40, text: "CONTINUE", bg: "#4CAF50" }
+            btnNext: { id: 'story_next', x: UI_METRICS.btnX, y: 300, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "CONTINUE", bg: "#4CAF50" }
         },
         shop: {
-            btnBack: { id: 'back', x: 20, y: 20, w: 80, h: 40, text: "<", bg: "#D32F2F" }
+            btnBack: { id: 'back', x: 20, y: 20, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "<", bg: "#D32F2F" }
         },
         dev: {
-            btnBack: { id: 'back', x: 20, y: 20, w: 80, h: 40, text: "<", bg: "#D32F2F" }
+            btnBack: { id: 'back', x: 20, y: 20, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "<", bg: "#D32F2F" }
         },
         global: {
-            btnBack: { id: 'back', x: 20, y: 20, w: 80, h: 40, text: "<", bg: "#D32F2F" }
+            btnBack: { id: 'back', x: 20, y: 20, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "<", bg: "#D32F2F" }
         },
         tutorial: {
-            btnBack: { id: 'back', x: 20, y: 20, w: 80, h: 40, text: "<", bg: "#D32F2F" }
+            btnBack: { id: 'back', x: 20, y: 20, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "<", bg: "#D32F2F" }
         }
     };
 
@@ -647,7 +654,7 @@
 
         // Text
         ctx.fillStyle = "#000"; // Text Shadow
-        ctx.font = "16px 'Press Start 2P'";
+        ctx.font = "14px 'Press Start 2P'";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(text, bx + w / 2 + 2, by + h / 2 + 2);
