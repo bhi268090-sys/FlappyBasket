@@ -83,72 +83,26 @@
     const STORY_LEVELS = [
         { 
             id: 0, 
-            name: "THE BACKYARD", 
-            target: 10, 
-            bgStart: "#87CEEB", bgEnd: "#E0F7FA",
+            name: "THE HOOP MASTER", 
+            bgStart: "#263238", bgEnd: "#0D47A1",
+            perfectTarget: 10,
+            surviveSeconds: 35,
+            gapBase: 120,
+            gapPulseAmp: 35,
+            gapPulseSpeed: 0.05,
+            hoopDriftAmp: [12, 26],
+            hoopDriftSpeed: [0.02, 0.05],
+            fakeChance: 0.25,
+            gravityRange: [0.19, 0.26],
+            gravityShiftMinScore: 5,
+            gravityShiftMaxScore: 10,
             intro: [
-                "The Evil Hoop Master has",
-                "stolen the Legendary Golden Ball!",
-                "You must start your journey",
-                "in your own backyard.",
+                "The arena itself awakens.",
+                "Hoops drift. Gaps breathe.",
+                "Some openings are fake.",
                 "",
-                "GOAL: Pass 10 Hoops"
-            ]
-        },
-        { 
-            id: 1, 
-            name: "URBAN JUNGLE", 
-            target: 15, 
-            bgStart: "#FFD54F", bgEnd: "#FFECB3",
-            intro: [
-                "You've left home.",
-                "The city is crowded and noisy.",
-                "Hoop Master's minions are",
-                "watching you...",
-                "",
-                "GOAL: Pass 15 Hoops"
-            ]
-        },
-        { 
-            id: 2, 
-            name: "TWILIGHT ZONE", 
-            target: 20, 
-            bgStart: "#5C6BC0", bgEnd: "#9FA8DA",
-            intro: [
-                "Night is falling.",
-                "Visibility is low.",
-                "The hoops seem to be moving",
-                "faster in the shadows.",
-                "",
-                "GOAL: Pass 20 Hoops"
-            ]
-        },
-        { 
-            id: 3, 
-            name: "MAGMA FACTORY", 
-            target: 25, 
-            bgStart: "#D32F2F", bgEnd: "#FF5252",
-            intro: [
-                "The Heat is on!",
-                "You've reached the factory",
-                "where the evil hoops are forged.",
-                "Don't get burned!",
-                "",
-                "GOAL: Pass 25 Hoops"
-            ]
-        },
-        { 
-            id: 4, 
-            name: "THE FINALS", 
-            target: 40, 
-            bgStart: "#455A64", bgEnd: "#263238",
-            intro: [
-                "This is it.",
-                "The Evil Hoop Master awaits.",
-                "Prove you are the ULTIMATE",
-                "Flappy Basket Champion!",
-                "",
-                "GOAL: Pass 40 Hoops"
+                "GOAL: Survive 35s",
+                "or land 10 PERFECTS"
             ]
         }
     ];
@@ -277,6 +231,13 @@
         // Story State
         storyProgress: 0, // Max unlocked level index
         activeStoryLevel: 0, // Currently playing level index
+        storyBoss: {
+            perfects: 0,
+            survivalFrames: 0,
+            nextGravityScore: 0,
+            gapPulsePhase: 0,
+            gravityBase: 0.22
+        },
 
         gameSpeed: 2,
         currentSkin: 0,
@@ -383,6 +344,7 @@
     function resetTutorial() {
         state.bird.y = 150;
         state.bird.velocity = 0;
+        state.bird.gravity = 0.22;
         state.pipes.items = [];
         state.score = 0;
         state.pipes.timer = 0;
@@ -481,6 +443,7 @@
     function startArcadeGame() {
         state.bird.y = 150;
         state.bird.velocity = 0;
+        state.bird.gravity = 0.22;
         state.pipes.items = [];
         state.score = 0;
         state.current = 'GET_READY';
@@ -505,6 +468,7 @@
     }
 
     function startStoryGame() {
+        const level = STORY_LEVELS[state.activeStoryLevel];
         state.bird.y = 150;
         state.bird.velocity = 0;
         state.pipes.items = [];
@@ -513,6 +477,15 @@
         state.particles = [];
         state.floatingTexts = [];
         state.pipes.timer = 0;
+        state.pipes.gap = level.gapBase;
+        state.storyBoss = {
+            perfects: 0,
+            survivalFrames: 0,
+            nextGravityScore: randInt(level.gravityShiftMinScore, level.gravityShiftMaxScore),
+            gapPulsePhase: 0,
+            gravityBase: state.bird.gravity
+        };
+        state.bird.gravity = randRange(level.gravityRange[0], level.gravityRange[1]);
     }
 
     function saveGhostRun() {
@@ -599,6 +572,14 @@
 
     function clamp(value, min, max) {
         return Math.min(max, Math.max(min, value));
+    }
+
+    function randRange(min, max) {
+        return min + Math.random() * (max - min);
+    }
+
+    function randInt(min, max) {
+        return Math.floor(randRange(min, max + 1));
     }
 
     function getBirdRotation() {
@@ -810,9 +791,13 @@
             ctx.font = "30px 'Press Start 2P'"; ctx.strokeText(score.toString(), GW / 2, 80); ctx.fillText(score.toString(), GW / 2, 80);
         } else if (current === 'STORY_GAME') {
             const level = STORY_LEVELS[activeStoryLevel];
-            ctx.font = "20px 'Press Start 2P'"; 
-            const txt = `${score} / ${level.target}`;
-            ctx.strokeText(txt, GW / 2, 80); ctx.fillText(txt, GW / 2, 80);
+            const boss = state.storyBoss;
+            const timeLeft = Math.max(0, level.surviveSeconds - Math.floor(boss.survivalFrames / 60));
+            ctx.font = "14px 'Press Start 2P'";
+            const txt = `PERFECT ${boss.perfects}/${level.perfectTarget}`;
+            const timer = `SURVIVE ${timeLeft}s`;
+            ctx.strokeText(txt, GW / 2, 70); ctx.fillText(txt, GW / 2, 70);
+            ctx.strokeText(timer, GW / 2, 92); ctx.fillText(timer, GW / 2, 92);
         } else if (current === 'OVER') {
             ctx.fillStyle = "rgba(0,0,0,0.7)"; ctx.fillRect(0, 0, GW, GH);
             let t = Math.min(1, animTimer / 30);
@@ -968,15 +953,18 @@
         
         ctx.fillStyle = "#4CAF50";
         ctx.textAlign = "center";
-        ctx.font = "24px 'Press Start 2P'";
-        ctx.fillText("LEVEL CLEARED!", GW/2, by);
+        ctx.font = "20px 'Press Start 2P'";
+        ctx.fillText("BOSS DEFEATED!", GW/2, by);
 
         ctx.fillStyle = "#FFF";
-        ctx.font = "12px 'Press Start 2P'";
-        ctx.fillText(`Score: ${state.score}`, GW/2, by + 50);
+        ctx.font = "10px 'Press Start 2P'";
+        const level = STORY_LEVELS[state.activeStoryLevel];
+        const seconds = Math.floor(state.storyBoss.survivalFrames / 60);
+        ctx.fillText(`Survived: ${seconds}s`, GW/2, by + 40);
+        ctx.fillText(`Perfects: ${state.storyBoss.perfects}/${level.perfectTarget}`, GW/2, by + 60);
         
         ctx.fillStyle = "#FFEB3B";
-        ctx.fillText("NEW LEVEL UNLOCKED", GW/2, by + 100);
+        ctx.fillText("THE ARENA YIELDS", GW/2, by + 100);
 
         drawBird(GW/2, by + 150);
         drawPixelBtn(UI.storyWin.btnNext);
@@ -1091,6 +1079,38 @@
         }
     }
 
+    function spawnStoryPipe() {
+        const { fg } = state;
+        const level = STORY_LEVELS[state.activeStoryLevel];
+        const baseY = Math.floor(Math.random() * (GH - fg.h - 220)) + 50;
+        const driftAmp = randRange(level.hoopDriftAmp[0], level.hoopDriftAmp[1]);
+        const driftSpeed = randRange(level.hoopDriftSpeed[0], level.hoopDriftSpeed[1]);
+        const driftPhase = Math.random() * Math.PI * 2;
+        const fake = Math.random() < level.fakeChance;
+        state.pipes.items.push({
+            x: GW,
+            y: baseY,
+            baseY,
+            driftAmp,
+            driftSpeed,
+            driftPhase,
+            fake
+        });
+    }
+
+    function checkStoryWin() {
+        const level = STORY_LEVELS[state.activeStoryLevel];
+        const boss = state.storyBoss;
+        if (boss.perfects >= level.perfectTarget || boss.survivalFrames >= level.surviveSeconds * 60) {
+            state.current = 'STORY_WIN';
+            playSound('win');
+            if (state.activeStoryLevel === state.storyProgress && state.storyProgress < STORY_LEVELS.length - 1) {
+                state.storyProgress++;
+                localStorage.setItem("fb_story_prog", JSON.stringify(state.storyProgress));
+            }
+        }
+    }
+
     function update() {
         if (state.shake > 0) state.shake--;
         if (state.flash > 0) state.flash -= 0.1;
@@ -1109,10 +1129,17 @@
             state.pipes.dx = state.gameSpeed;
             state.pipes.gap = 120;
         } else if (state.current === 'STORY_GAME') {
-            // Static speed based on level ID? Or slight ramp
-            state.gameSpeed = 2 + (state.activeStoryLevel * 0.3);
+            const level = STORY_LEVELS[state.activeStoryLevel];
+            const boss = state.storyBoss;
+            state.gameSpeed = 2;
             state.pipes.dx = state.gameSpeed;
-            state.pipes.gap = 120;
+            boss.gapPulsePhase += level.gapPulseSpeed;
+            const pulsedGap = level.gapBase + Math.sin(boss.gapPulsePhase) * level.gapPulseAmp;
+            state.pipes.gap = clamp(pulsedGap, 70, 170);
+            if (state.score >= boss.nextGravityScore) {
+                state.bird.gravity = randRange(level.gravityRange[0], level.gravityRange[1]);
+                boss.nextGravityScore += randInt(level.gravityShiftMinScore, level.gravityShiftMaxScore);
+            }
         } else if (state.current === 'TUTORIAL') {
             state.gameSpeed = 1.4;
             state.pipes.dx = state.gameSpeed;
@@ -1159,6 +1186,14 @@
             const { pipes, bird, fg } = state;
             if (state.current === 'GAME') {
                 updateArcadePipeSpawns();
+            } else if (state.current === 'STORY_GAME') {
+                pipes.timer += state.gameSpeed; 
+                if (pipes.timer >= 200) {
+                    pipes.timer = 0; 
+                    spawnStoryPipe();
+                }
+                state.storyBoss.survivalFrames++;
+                checkStoryWin();
             } else {
                 pipes.timer += state.gameSpeed; 
                 if (pipes.timer >= 200) {
@@ -1168,10 +1203,16 @@
             }
             for (let i = 0; i < pipes.items.length; i++) {
                 let p = pipes.items[i];
+                if (state.current === 'STORY_GAME' && typeof p.baseY === 'number') {
+                    const driftY = Math.sin(state.frames * p.driftSpeed + p.driftPhase) * p.driftAmp;
+                    p.y = clamp(p.baseY + driftY, 40, GH - fg.h - 180);
+                }
                 p.x -= pipes.dx;
                 let bx = bird.x - 8, by = bird.y - 8, bw = 16, bh = 16;
                 if (bx + bw > p.x && bx < p.x + pipes.w) {
-                    if (by < p.y || by + bh > p.y + pipes.gap) {
+                    const isFakeGap = state.current === 'STORY_GAME' && p.fake;
+                    const hitGap = by < p.y || by + bh > p.y + pipes.gap;
+                    if (isFakeGap || hitGap) {
                         playSound('die'); state.shake = 10;
                         if (state.current === 'TUTORIAL') {
                             resetTutorial();
@@ -1206,16 +1247,16 @@
 
                     // STORY WIN CONDITION
                     if (state.current === 'STORY_GAME') {
-                        const level = STORY_LEVELS[state.activeStoryLevel];
-                        if (state.score >= level.target) {
-                            state.current = 'STORY_WIN';
-                            playSound('win');
-                            // Unlock next
-                            if (state.activeStoryLevel === state.storyProgress && state.storyProgress < STORY_LEVELS.length - 1) {
-                                state.storyProgress++;
-                                localStorage.setItem("fb_story_prog", JSON.stringify(state.storyProgress));
+                        if (!p.fake) {
+                            const level = STORY_LEVELS[state.activeStoryLevel];
+                            const gapCenter = p.y + pipes.gap / 2;
+                            if (Math.abs(state.bird.y - gapCenter) <= 8) {
+                                state.storyBoss.perfects++;
+                                state.floatingTexts.push({ x: bird.x, y: bird.y - 40, text: "PERFECT", life: 60 });
+                                createParticles(bird.x, bird.y, 'score');
                             }
                         }
+                        checkStoryWin();
                     } else if (state.current === 'TUTORIAL') {
                         if (state.score >= 1) state.tutorialStep = Math.max(state.tutorialStep, 2);
                     }
