@@ -329,6 +329,16 @@ function drawScore() {
             ctx.strokeText("GATE ACTIVE", GW / 2, 112); ctx.fillText("GATE ACTIVE", GW / 2, 112);
             ctx.fillStyle = "#FFF";
         }
+        if (level.tutorial && state.settings.bossTips && Array.isArray(level.hints)) {
+            ctx.font = "8px 'Press Start 2P'";
+            ctx.fillStyle = "#B2EBF2";
+            level.hints.slice(0, 2).forEach((hint, index) => {
+                const y = 132 + index * 14;
+                ctx.strokeText(hint, GW / 2, y);
+                ctx.fillText(hint, GW / 2, y);
+            });
+            ctx.fillStyle = "#FFF";
+        }
     } else if (current === 'OVER') {
         ctx.fillStyle = "rgba(0,0,0,0.7)"; ctx.fillRect(0, 0, GW, GH);
         let t = Math.min(1, animTimer / 30);
@@ -378,9 +388,9 @@ function drawMenu() {
     }
 
     const panelX = 22;
-    const panelY = 178;
+    const panelY = 165;
     const panelW = GW - 44;
-    const panelH = 270;
+    const panelH = 295;
     ctx.fillStyle = "rgba(0,0,0,0.45)";
     ctx.fillRect(panelX, panelY, panelW, panelH);
     ctx.strokeStyle = "rgba(255,255,255,0.2)";
@@ -391,6 +401,7 @@ function drawMenu() {
     drawPixelBtn(UI.menu.btnStory);
     drawPixelBtn(UI.menu.btnTutorial);
     drawPixelBtn(UI.menu.btnShop);
+    drawPixelBtn(UI.menu.btnSettings);
     drawPixelBtn(UI.menu.btnDev);
     drawPixelBtn(UI.menu.btnGlobal);
     drawBird(GW / 2, 175);
@@ -579,6 +590,55 @@ function drawTutorial() {
     ctx.fillText(step.lines[1], GW / 2, 140);
 }
 
+function drawSettings() {
+    ctx.fillStyle = "#1F2A30"; ctx.fillRect(0,0,GW,GH);
+    ctx.fillStyle = "#ECEFF1"; ctx.textAlign = "center"; ctx.font = "18px 'Press Start 2P'"; ctx.fillText("SETTINGS", GW/2, 55);
+    drawPixelBtn(UI.settings.btnBack);
+
+    const options = [
+        { key: 'sound', label: 'SOUND FX' },
+        { key: 'screenShake', label: 'SCREEN SHAKE' },
+        { key: 'flash', label: 'FLASH FX' },
+        { key: 'ghostReplay', label: 'GHOST REPLAY' },
+        { key: 'bossTips', label: 'BOSS TIPS' }
+    ];
+
+    const startY = 120;
+    const rowH = 50;
+    const labelX = 40;
+    const btnW = 90;
+    const btnH = 28;
+    const btnX = GW - btnW - 30;
+    if (!state.settingsButtons) state.settingsButtons = [];
+
+    options.forEach((opt, i) => {
+        const y = startY + i * rowH;
+        ctx.textAlign = "left";
+        ctx.fillStyle = "#CFD8DC";
+        ctx.font = "10px 'Press Start 2P'";
+        ctx.fillText(opt.label, labelX, y + 12);
+
+        const enabled = !!state.settings[opt.key];
+        const btn = {
+            id: `setting_${opt.key}`,
+            x: btnX,
+            y: y,
+            w: btnW,
+            h: btnH,
+            text: enabled ? "ON" : "OFF",
+            bg: enabled ? "#43A047" : "#546E7A"
+        };
+        if (state.hoverBtn === btn.id) btn.bg = adjustColor(btn.bg, 25);
+        drawPixelBtn(btn);
+        state.settingsButtons[i] = btn;
+    });
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#90A4AE";
+    ctx.font = "7px 'Press Start 2P'";
+    ctx.fillText("SETTINGS SAVE AUTOMATICALLY", GW / 2, GH - 26);
+}
+
 function drawDevlog() {
     ctx.fillStyle = "#263238"; ctx.fillRect(0,0,GW,GH);
     ctx.fillStyle = "#ECEFF1"; ctx.textAlign = "center"; ctx.font = "20px 'Press Start 2P'"; ctx.fillText("DEVLOG", GW/2, 50);
@@ -704,6 +764,7 @@ function render() {
     }
     
     if (current === 'SHOP') drawShop();
+    else if (current === 'SETTINGS') drawSettings();
     else if (current === 'DEVLOG') drawDevlog();
     else if (current === 'GLOBAL') drawGlobalScores();
     else if (current === 'STORY_MAP') drawStoryMap();
@@ -728,11 +789,11 @@ function render() {
         } else if (current === 'STORY_WIN') {
             drawStoryWin();
         } else if (current === 'GAME' || current === 'OVER' || current === 'STORY_GAME') {
-            if (current === 'GAME') drawGhostBird();
+            if (current === 'GAME' && state.settings.ghostReplay) drawGhostBird();
             drawBird(); drawScore();
         }
     }
-    if (flash > 0) { ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(flash * 0.3, 0.3)})`; ctx.fillRect(0, 0, GW, GH); }
+    if (flash > 0 && state.settings.flash) { ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(flash * 0.3, 0.3)})`; ctx.fillRect(0, 0, GW, GH); }
     ctx.restore();
     drawDebugOverlay();
 }

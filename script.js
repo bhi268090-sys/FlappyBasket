@@ -1,6 +1,6 @@
     // --- State & Game Logic ---
     const state = {
-        current: 'MENU', // MENU, SHOP, DEVLOG, GLOBAL, STORY_MAP, STORY_INTRO, ARCADE_SELECT, GAME, STORY_GAME, TUTORIAL, OVER, STORY_WIN
+        current: 'MENU', // MENU, SHOP, SETTINGS, DEVLOG, GLOBAL, STORY_MAP, STORY_INTRO, ARCADE_SELECT, GAME, STORY_GAME, TUTORIAL, OVER, STORY_WIN
         frames: 0,
         score: 0,
         bestScore: 0,
@@ -12,6 +12,13 @@
         runSubmitted: false,
         lastPlayMode: null,
         arcadeDifficulty: "NORMAL",
+        settings: {
+            sound: true,
+            screenShake: true,
+            flash: true,
+            ghostReplay: true,
+            bossTips: true
+        },
         
         // Story State
         storyProgress: 0, // Max unlocked level index
@@ -88,6 +95,7 @@
         }
     }
     function playSound(type) {
+        if (!state.settings.sound) return;
         if (!audioCtx) return;
         const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
@@ -163,6 +171,7 @@
 
     const LOCAL_SCORE_KEY = "fb_local_scores";
     const LOCAL_SCORE_LIMIT = 30;
+    const SETTINGS_KEY = "fb_settings";
 
     function canSubmitGlobalScore(score) {
         return Number.isFinite(score) && score > 0 && !state.globalScores.submitting;
@@ -172,6 +181,24 @@
         try {
             localStorage.setItem(key, JSON.stringify(value));
         } catch (e) {}
+    }
+
+    function normalizeSettings(value) {
+        const defaults = {
+            sound: true,
+            screenShake: true,
+            flash: true,
+            ghostReplay: true,
+            bossTips: true
+        };
+        if (!value || typeof value !== 'object') return defaults;
+        return {
+            sound: typeof value.sound === 'boolean' ? value.sound : defaults.sound,
+            screenShake: typeof value.screenShake === 'boolean' ? value.screenShake : defaults.screenShake,
+            flash: typeof value.flash === 'boolean' ? value.flash : defaults.flash,
+            ghostReplay: typeof value.ghostReplay === 'boolean' ? value.ghostReplay : defaults.ghostReplay,
+            bossTips: typeof value.bossTips === 'boolean' ? value.bossTips : defaults.bossTips
+        };
     }
 
     function updateBestScore(nextScore) {
@@ -280,7 +307,7 @@
     function setupGhostPlayback() {
         const ghost = state.ghost;
         const diffMatch = ghost.difficulty ? ghost.difficulty === state.arcadeDifficulty : true;
-        ghost.playback = diffMatch && ghost.available && ghost.positions.length > 0 && ghost.pipeSpawns.length > 0;
+        ghost.playback = state.settings.ghostReplay && diffMatch && ghost.available && ghost.positions.length > 0 && ghost.pipeSpawns.length > 0;
         ghost.pipeIndex = 0;
     }
 
@@ -414,12 +441,14 @@
     const storedStory = safeParseStorage("fb_story_prog");
     const storedGhost = safeParseStorage("fb_ghost");
     const storedPlayer = safeParseStorage("fb_player");
+    const storedSettings = safeParseStorage(SETTINGS_KEY);
 
     if (storedBest !== null) state.bestScore = storedBest;
     if (storedCoins !== null) state.totalCoins = storedCoins;
     if (storedUnlocked !== null) state.unlockedSkins = normalizeUnlockedSkins(storedUnlocked);
     state.currentSkin = normalizeCurrentSkin(storedSkin, state.unlockedSkins);
     if (storedStory !== null) state.storyProgress = clamp(storedStory, 0, STORY_LEVELS.length - 1);
+    state.settings = normalizeSettings(storedSettings);
     if (storedPlayer !== null) {
         state.playerName = storedPlayer;
     } else {
@@ -440,6 +469,16 @@
         }
     }
     fetchGlobalScores();
+
+    function triggerShake(amount) {
+        if (!state.settings.screenShake) return;
+        state.shake = Math.max(state.shake, amount);
+    }
+
+    function triggerFlash(amount) {
+        if (!state.settings.flash) return;
+        state.flash = Math.max(state.flash, amount);
+    }
 
     function enableCheatCoins() {
         state.totalCoins = 999999;
@@ -555,6 +594,8 @@
         if (state.flash > 0) state.flash = Math.max(0, state.flash - 0.1);
         if (state.current === 'OVER' || state.current === 'STORY_WIN') state.animTimer++;
         if (['GAME', 'GET_READY', 'STORY_GAME', 'TUTORIAL'].includes(state.current)) state.fg.x += 2;
+        if (!state.settings.screenShake) state.shake = 0;
+        if (!state.settings.flash) state.flash = 0;
 
         // Speed logic
         if (state.current === 'GAME') {
@@ -611,7 +652,7 @@
             bird.velocity += bird.gravity; bird.y += bird.velocity;
             if (bird.y + bird.radius >= GH - fg.h) {
                 bird.y = GH - fg.h - bird.radius;
-                playSound('die'); state.shake = 10; createParticles(bird.x, bird.y + bird.radius, 'dust');
+                playSound('die'); triggerShake(10); createParticles(bird.x, bird.y + bird.radius, 'dust');
                 if (state.current === 'TUTORIAL') {
                     resetTutorial();
                 } else if (state.current === 'GAME') {
@@ -668,7 +709,7 @@
                     const inGap = (by >= p.y && (by + bh) <= (p.y + pipes.gap));
                     const fakeKills = isFakeGap && inGap; // only kills if you try the "gap"
                     if (hitGate || fakeKills || hitGap) {
-                        playSound('die'); state.shake = 10;
+                        playSound('die'); triggerShake(10);
                         if (state.current === 'TUTORIAL') {
                             resetTutorial();
                         } else {
@@ -689,7 +730,7 @@
                     }
 
                     p.passed = true;
-                    playSound('score'); state.flash = 1.0;
+                    playSound('score'); triggerFlash(1.0);
                     createParticles(p.x + pipes.w / 2, p.y + pipes.gap / 2, 'score');
                     state.floatingTexts.push({ x: bird.x, y: bird.y - 20, text: "+1", life: 60 });
 
@@ -797,6 +838,7 @@
                 else if (inBtn(p, UI.menu.btnStory)) hover = UI.menu.btnStory.id;
                 else if (inBtn(p, UI.menu.btnTutorial)) hover = UI.menu.btnTutorial.id;
                 else if (inBtn(p, UI.menu.btnShop)) hover = UI.menu.btnShop.id;
+                else if (inBtn(p, UI.menu.btnSettings)) hover = UI.menu.btnSettings.id;
                 else if (inBtn(p, UI.menu.btnDev)) hover = UI.menu.btnDev.id;
                 else if (inBtn(p, UI.menu.btnGlobal)) hover = UI.menu.btnGlobal.id;
             } else if (state.current === 'ARCADE_SELECT') {
@@ -820,6 +862,13 @@
                 else if (inBtn(p, UI.global.btnNext)) hover = UI.global.btnNext.id;
             } else if (state.current === 'TUTORIAL') {
                 if (inBtn(p, UI.tutorial.btnBack)) hover = UI.tutorial.btnBack.id;
+            } else if (state.current === 'SETTINGS') {
+                if (inBtn(p, UI.settings.btnBack)) hover = UI.settings.btnBack.id;
+                else if (state.settingsButtons) {
+                    for (const btn of state.settingsButtons) {
+                        if (inBtn(p, btn)) { hover = btn.id; break; }
+                    }
+                }
             } else if (state.current === 'STORY_MAP') {
                 if (inBtn(p, UI.storyMap.btnBack)) hover = UI.storyMap.btnBack.id;
                 else if (state.storyLevelsBtns) { for(let btn of state.storyLevelsBtns) if (inBtn(p, btn) && !btn.locked) hover = btn.id; }
@@ -859,6 +908,7 @@
                 if (inBtn(p, UI.menu.btnStory)) { state.activeBtn = UI.menu.btnStory.id; playSound('click'); return; }
                 if (inBtn(p, UI.menu.btnTutorial)) { state.activeBtn = UI.menu.btnTutorial.id; playSound('click'); return; }
                 if (inBtn(p, UI.menu.btnShop)) { state.activeBtn = UI.menu.btnShop.id; playSound('click'); return; }
+                if (inBtn(p, UI.menu.btnSettings)) { state.activeBtn = UI.menu.btnSettings.id; playSound('click'); return; }
                 if (inBtn(p, UI.menu.btnDev)) { state.activeBtn = UI.menu.btnDev.id; playSound('click'); return; }
                 if (inBtn(p, UI.menu.btnGlobal)) { state.activeBtn = UI.menu.btnGlobal.id; playSound('click'); return; }
             } else if (state.current === 'ARCADE_SELECT') {
@@ -898,6 +948,15 @@
                 if (inBtn(p, UI.global.btnNext)) { state.activeBtn = UI.global.btnNext.id; playSound('click'); return; }
             } else if (state.current === 'TUTORIAL') {
                 if (inBtn(p, UI.tutorial.btnBack)) { state.activeBtn = UI.tutorial.btnBack.id; playSound('click'); return; }
+            } else if (state.current === 'SETTINGS') {
+                if (inBtn(p, UI.settings.btnBack)) { state.activeBtn = UI.settings.btnBack.id; playSound('click'); return; }
+                if (state.settingsButtons) {
+                    for (const btn of state.settingsButtons) {
+                        if (inBtn(p, btn)) {
+                            state.activeBtn = btn.id; playSound('click'); return;
+                        }
+                    }
+                }
             } else if (state.current === 'STORY_MAP') {
                 if (inBtn(p, UI.storyMap.btnBack)) { state.activeBtn = UI.storyMap.btnBack.id; playSound('click'); return; }
                 if (state.storyLevelsBtns) {
@@ -949,6 +1008,7 @@
                     state.current = 'TUTORIAL';
                 }
                 else if (state.activeBtn === 'shop' && state.current === 'MENU') state.current = 'SHOP';
+                else if (state.activeBtn === 'settings' && state.current === 'MENU') state.current = 'SETTINGS';
                 else if (state.activeBtn === 'dev' && state.current === 'MENU') state.current = 'DEVLOG';
                 else if (state.activeBtn === 'global' && state.current === 'MENU') openGlobalScores();
                 else if (state.activeBtn === 'ok' && state.current === 'OVER') { state.current = 'MENU'; state.particles = []; }
@@ -956,7 +1016,7 @@
                     if (state.lastPlayMode === 'STORY_GAME') startStoryGame();
                     else startArcadeGame();
                 }
-                else if (state.activeBtn === 'back' && (state.current === 'SHOP' || state.current === 'DEVLOG' || state.current === 'GLOBAL' || state.current === 'STORY_MAP' || state.current === 'TUTORIAL')) {
+                else if (state.activeBtn === 'back' && (state.current === 'SHOP' || state.current === 'SETTINGS' || state.current === 'DEVLOG' || state.current === 'GLOBAL' || state.current === 'STORY_MAP' || state.current === 'TUTORIAL')) {
                     state.current = 'MENU';
                     state.pipes.gap = 120;
                 }
@@ -978,6 +1038,15 @@
                 }
                 else if (state.activeBtn === 'story_next' && state.current === 'STORY_WIN') {
                     state.current = 'STORY_MAP';
+                }
+                else if (state.current === 'SETTINGS' && state.activeBtn && state.activeBtn.startsWith('setting_')) {
+                    const key = state.activeBtn.replace('setting_', '');
+                    if (Object.prototype.hasOwnProperty.call(state.settings, key)) {
+                        state.settings[key] = !state.settings[key];
+                        saveToStorage(SETTINGS_KEY, state.settings);
+                        if (!state.settings.flash) state.flash = 0;
+                        if (!state.settings.screenShake) state.shake = 0;
+                    }
                 }
 
                 state.activeBtn = null;

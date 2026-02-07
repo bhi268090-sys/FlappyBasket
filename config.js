@@ -92,6 +92,40 @@ const SPRITE_MOON = [
 const STORY_LEVELS = [
     {
         id: 0,
+        name: "BOSS ACADEMY",
+        bgStart: "#1A237E", bgEnd: "#0D47A1",
+        perfectTarget: 6,
+        surviveSeconds: 20,
+        gapBase: 140,
+        gapPulseAmp: 10,
+        gapPulseSpeed: 0.04,
+        hoopDriftAmp: [6, 10],
+        hoopDriftSpeed: [0.02, 0.03],
+        fakeChance: 0.18,
+        gravityRange: [0.2, 0.25],
+        gravityShiftMinScore: 6,
+        gravityShiftMaxScore: 12,
+        gate: {
+            size: 42,
+            speed: 0.05,
+            speedRamp: 0.001,
+            pad: 8
+        },
+        tutorial: true,
+        intro: [
+            "Welcome to Boss Academy.",
+            "Learn gate timing & fake gaps.",
+            "",
+            "GOAL: Survive 20s",
+            "or land 6 PERFECTS"
+        ],
+        hints: [
+            "WAIT FOR THE GATE",
+            "FAKE GAPS CAN TRICK YOU"
+        ]
+    },
+    {
+        id: 1,
         name: "THE HOOP MASTER",
         bgStart: "#263238", bgEnd: "#0D47A1",
         perfectTarget: 10,
@@ -114,7 +148,7 @@ const STORY_LEVELS = [
         ]
     },
     {
-        id: 1,
+        id: 2,
         name: "THE GATEKEEPER",
         bgStart: "#1B1F2A", bgEnd: "#4E342E",
         perfectTarget: 12,
@@ -184,10 +218,26 @@ const SKINS = [
         id: 7, name: "GOLDEN", price: 1000,
         sprite: SPRITE_BALL,
         palette: { 1: '#F57F17', 2: '#FBC02D', 3: '#FFEB3B', 4: '#E65100', 5: '#FFFDE7' }
+    },
+    {
+        id: 8, name: "NEON", price: 850,
+        sprite: SPRITE_BALL,
+        palette: { 1: '#7C4DFF', 2: '#651FFF', 3: '#B388FF', 4: '#311B92', 5: '#EDE7F6' }
+    },
+    {
+        id: 9, name: "EMBER", price: 650,
+        sprite: SPRITE_BALL,
+        palette: { 1: '#BF360C', 2: '#E64A19', 3: '#FF7043', 4: '#3E2723', 5: '#FFF3E0' }
+    },
+    {
+        id: 10, name: "CYBER", price: 900,
+        sprite: SPRITE_EYE,
+        palette: { 1: '#00ACC1', 2: '#ECEFF1', 3: '#26C6DA', 4: '#263238', 5: '#E0F7FA' }
     }
 ];
 
 const CHANGELOG = [
+    "v2.1: Boss Academy + Settings",
     "v2.0: Local Leaderboard + Gatekeeper Boss",
     "v1.9.1: Leaderboard Sync + UI Fixes",
     "v1.9.1: Dev Console cheatOn = Infinite Coins",
@@ -208,14 +258,17 @@ const UI_METRICS = {
     btnX: (GW - 140) / 2
 };
 
+const MENU_START_Y = 185;
+
 const UI = {
     menu: {
-        btnPlay: { id: 'play', x: UI_METRICS.btnX, y: 205, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "ARCADE", bg: "#4CAF50" },
-        btnStory: { id: 'story_mode', x: UI_METRICS.btnX, y: 205 + (UI_METRICS.btnHeight + UI_METRICS.btnSpacing), w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "STORY", bg: "#7E57C2" },
-        btnTutorial: { id: 'tutorial', x: UI_METRICS.btnX, y: 205 + (UI_METRICS.btnHeight + UI_METRICS.btnSpacing) * 2, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "TUTORIAL", bg: "#26A69A" },
-        btnShop: { id: 'shop', x: UI_METRICS.btnX, y: 205 + (UI_METRICS.btnHeight + UI_METRICS.btnSpacing) * 3, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "SHOP", bg: "#FF9800" },
-        btnDev: { id: 'dev', x: UI_METRICS.btnX, y: 205 + (UI_METRICS.btnHeight + UI_METRICS.btnSpacing) * 4, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "DEVLOG", bg: "#607D8B" },
-        btnGlobal: { id: 'global', x: UI_METRICS.btnX, y: 205 + (UI_METRICS.btnHeight + UI_METRICS.btnSpacing) * 5, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "SCORES", bg: "#00BCD4" }
+        btnPlay: { id: 'play', x: UI_METRICS.btnX, y: MENU_START_Y, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "ARCADE", bg: "#4CAF50" },
+        btnStory: { id: 'story_mode', x: UI_METRICS.btnX, y: MENU_START_Y + (UI_METRICS.btnHeight + UI_METRICS.btnSpacing), w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "STORY", bg: "#7E57C2" },
+        btnTutorial: { id: 'tutorial', x: UI_METRICS.btnX, y: MENU_START_Y + (UI_METRICS.btnHeight + UI_METRICS.btnSpacing) * 2, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "TUTORIAL", bg: "#26A69A" },
+        btnShop: { id: 'shop', x: UI_METRICS.btnX, y: MENU_START_Y + (UI_METRICS.btnHeight + UI_METRICS.btnSpacing) * 3, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "SHOP", bg: "#FF9800" },
+        btnSettings: { id: 'settings', x: UI_METRICS.btnX, y: MENU_START_Y + (UI_METRICS.btnHeight + UI_METRICS.btnSpacing) * 4, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "SETTINGS", bg: "#8D6E63" },
+        btnDev: { id: 'dev', x: UI_METRICS.btnX, y: MENU_START_Y + (UI_METRICS.btnHeight + UI_METRICS.btnSpacing) * 5, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "DEVLOG", bg: "#607D8B" },
+        btnGlobal: { id: 'global', x: UI_METRICS.btnX, y: MENU_START_Y + (UI_METRICS.btnHeight + UI_METRICS.btnSpacing) * 6, w: UI_METRICS.btnWidth, h: UI_METRICS.btnHeight, text: "SCORES", bg: "#00BCD4" }
     },
     arcadeSelect: {
         btnBack: { id: 'back', x: 20, y: 20, w: 50, h: UI_METRICS.btnHeight, text: "<", bg: "#D32F2F" },
@@ -250,6 +303,9 @@ const UI = {
         btnNext: { id: 'global_next', x: 220, y: 340, w: 60, h: 24, text: ">", bg: "#455A64" }
     },
     tutorial: {
+        btnBack: { id: 'back', x: 20, y: 20, w: 50, h: UI_METRICS.btnHeight, text: "<", bg: "#D32F2F" }
+    },
+    settings: {
         btnBack: { id: 'back', x: 20, y: 20, w: 50, h: UI_METRICS.btnHeight, text: "<", bg: "#D32F2F" }
     }
 };
